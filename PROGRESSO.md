@@ -29,6 +29,15 @@
 
 ## Registro
 
+### 20/12/2026 — sessão na nuvem
+- Fluxo de caixa pessoal (schema v7): forma de pagamento, compras no cartão com parcelas e fatura por mês (alerta se
+  passar da entrada), saldo com a mãe (crédito consumido), valor do DAS por mês, prazo do DAS prorrogado, saldo dia a
+  dia com ponto mais baixo e "mínimo antes de receber", resumo no topo do Caixa, tabela de lançamentos com edição (✎),
+  totais por categoria no período e no ano, categorias novas. Importar "pacote mesclar". Corrigida rolagem lateral
+  da página no celular (tabelas). 75/75 testes.
+- Valores reais (dez/26–fev/27) foram num arquivo de importação entregue ao usuário (fora do Git); conferidos com as
+  contas dele (menor saldo e saldo final batem).
+
 ### 24/11/2026 — sessão na nuvem
 - **1ª NFS-e (item 1) emitida em 20/11** (último dia da janela). 30 DDL contados da emissão → 20/12 (domingo) →
   pagamento previsto **seg 21/12/2026**. Base de contagem ainda a confirmar com Compras. Marcar "emitida em 20/11" no app.

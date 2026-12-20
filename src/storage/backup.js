@@ -23,6 +23,69 @@ export function lerBackup(texto) {
   return migrar(dados);
 }
 
+// ---------- pacote para mesclar ----------
+// Arquivo { app, tipo: 'mesclar', descricao?, dados: {...}, remover?: {...} } que ACRESCENTA ao que já existe
+// no aparelho, sem trocar o resto (contrato, OC, marcas…). Serve para lançar vários itens de uma vez.
+// - listas com id (lancamentos, parcelamentos, recorrencias, categorias, pessoas, contas): troca o item de
+//   mesmo id ou acrescenta (importar de novo não duplica);
+// - objetos (caixa, cartao, mei, dasPagos, dasValores, dasTerceiros, medicoes): mescla campo a campo
+//   (medicoes: por mês, com o histórico mesclado);
+// - remover: { chave: [ids ou chaves] } apaga itens/chaves (ex.: { dasTerceiros: ['2026-10'] }).
+
+const LISTAS_COM_ID = ['lancamentos', 'parcelamentos', 'recorrencias', 'categorias', 'pessoas', 'contas'];
+const OBJETOS = ['caixa', 'cartao', 'mei', 'dasPagos', 'dasValores', 'dasTerceiros'];
+
+export function ehPacoteMesclar(json) {
+  return Boolean(json && json.app === APP && json.tipo === 'mesclar' && json.dados && typeof json.dados === 'object');
+}
+
+/** Aplica um pacote 'mesclar' sobre o estado (devolve um estado novo, já migrado). */
+export function mesclarPacote(estado, pacote) {
+  const d = structuredClone(estado);
+  const p = pacote.dados;
+  for (const chave of LISTAS_COM_ID) {
+    if (!Array.isArray(p[chave])) continue;
+    const lista = [...(d[chave] || [])];
+    for (const item of p[chave]) {
+      const i = lista.findIndex((x) => x.id === item.id);
+      if (i >= 0) lista[i] = { ...lista[i], ...item }; else lista.push(item);
+    }
+    d[chave] = lista;
+  }
+  for (const chave of OBJETOS) {
+    if (p[chave] && typeof p[chave] === 'object') d[chave] = { ...(d[chave] || {}), ...p[chave] };
+  }
+  if (p.medicoes && typeof p.medicoes === 'object') {
+    const med = { ...(d.medicoes || {}) };
+    for (const [mes, m] of Object.entries(p.medicoes)) {
+      const atual = med[mes] || { mes, estado: 'trabalhando', historico: {}, resumo: '', numeroNF: '' };
+      med[mes] = { ...atual, ...m, historico: { ...(atual.historico || {}), ...(m.historico || {}) } };
+    }
+    d.medicoes = med;
+  }
+  for (const [chave, ids] of Object.entries(pacote.remover || {})) {
+    if (!Array.isArray(ids)) continue;
+    if (Array.isArray(d[chave])) d[chave] = d[chave].filter((x) => !ids.includes(x.id));
+    else if (d[chave] && typeof d[chave] === 'object') {
+      d[chave] = { ...d[chave] };
+      for (const k of ids) delete d[chave][k];
+    }
+  }
+  return migrar(d);
+}
+
+/** Lê um arquivo e diz se é backup completo ou pacote para mesclar. */
+export function lerArquivo(texto) {
+  let json;
+  try {
+    json = JSON.parse(texto);
+  } catch {
+    throw new Error('O arquivo não é um JSON válido.');
+  }
+  if (ehPacoteMesclar(json)) return { tipo: 'mesclar', pacote: json };
+  return { tipo: 'backup', estado: lerBackup(texto) };
+}
+
 export function nomeArquivoBackup(hoje) {
   return `painel-da-vida-backup-${hoje}.json`;
 }

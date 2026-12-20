@@ -6,21 +6,28 @@
 // - um recebimento por item da OC, no valor fixo do item, na data de pagamento real; se ainda não pago,
 //   na data prevista (emissão prevista na janela 15–20 + prazo, passando para o próximo dia útil);
 // - DAS, gastos fixos e parcelas são considerados pagos no vencimento;
-// - gastos lançados entram na data do lançamento;
+// - gastos lançados entram na data do lançamento; compra no cartão sai em parcelas no vencimento de cada fatura
+//   (somadas num fluxo "Fatura do cartão" por vencimento); compra no cartão de outra pessoa não sai do caixa;
+// - dinheiro entregue a outra pessoa (saldo com a mãe) sai na data da entrega;
 // - a estimativa mensal de gastos (soma de `estimativas`) é um PISO do mês: no último dia de cada mês
 //   entra só a diferença entre a estimativa e o que já se conhece do mês (lançados + fixos + parcelas),
-//   para não contar duas vezes.
+//   para não contar duas vezes. Pode ser desligada (`caixa.usarEstimativa = false`).
 
 import { mesDe, intervaloMeses, ultimoDiaDoMes } from '../utils/datas.js';
 import { somar } from '../utils/dinheiro.js';
 import { linhaDoTempo } from './prazos.js';
 import { dasDoPeriodo, dasDeTerceiro } from './mei.js';
 import { ocorrenciasFixo, ocorrenciasParcelamento, gastoConhecidoNoMes, totalEstimativa } from './gastos.js';
+import { parcelasNoCartao, faturas, CARTAO_PADRAO } from './cartao.js';
+import { fluxosPessoas, saldoComPessoa } from './pessoas.js';
+import { somarDias, intervaloDias, diferencaDias } from '../utils/datas.js';
 
 export const CAIXA_PADRAO = Object.freeze({
   saldoEm: null,
   reservaMinimaCentavos: 100000,
   horizonte: '2027-06', // o último item da OC é pago por volta de maio
+  usarEstimativa: true,
+  diarioAte: null, // fim do fluxo dia a dia (null = 2 meses depois do saldo informado)
 });
 
 /**
@@ -55,7 +62,7 @@ export function ocorrenciasRecorrencia(rec, deMes, ateMes) {
 
 /** Restante da estimativa mensal: um fluxo no último dia de cada mês, do mês atual em diante. */
 function gastoVariavelPrevisto(estado, hoje, deMes, ateMes) {
-  const estimativa = totalEstimativa(estado.estimativas);
+  const estimativa = estado.caixa.usarEstimativa === false ? 0 : totalEstimativa(estado.estimativas);
   if (!estimativa) return [];
   const mesAtual = mesDe(hoje);
   return intervaloMeses(deMes > mesAtual ? deMes : mesAtual, ateMes).map((m) => {
@@ -70,20 +77,33 @@ export function fluxos(estado, hoje) {
   const deMes = caixa.saldoEm ? mesDe(caixa.saldoEm) : mesDe(hoje);
   const ateMes = caixa.horizonte;
   const pagos = estado.dasPagos || {};
-  const das = dasDoPeriodo(estado.perfil.aberturaMei, ateMes, estado.mei)
+  const das = dasDoPeriodo(estado.perfil.aberturaMei, ateMes, estado.mei, estado.dasValores)
     .filter((d) => !dasDeTerceiro(estado, d.competencia)).map((d) => ({
-    data: pagos[d.competencia] || d.vencimento, valorCentavos: -d.valorCentavos, descricao: `DAS ${d.competencia}`, origem: 'das',
+    data: pagos[d.competencia] || d.vencimento, valorCentavos: -d.valorCentavos, descricao: `DAS do MEI (comp. ${d.competencia.slice(5)}/${d.competencia.slice(0, 4)})`, origem: 'das',
   }));
   const fixos = estado.recorrencias.flatMap((r) => ocorrenciasRecorrencia(r, deMes, ateMes));
   const parcelas = estado.parcelamentos.flatMap((p) => ocorrenciasParcelamento(p)
     .map((o) => ({ data: o.data, valorCentavos: -o.valorCentavos, descricao: `${p.descricao} (${o.n}/${o.total})`, origem: 'parcela' })));
-  const lancados = estado.lancamentos.map((l) => ({
-    data: l.data, valorCentavos: -l.valorCentavos, descricao: l.nota || 'Gasto', origem: 'gasto',
-  }));
+  const lancados = estado.lancamentos
+    .filter((l) => l.forma !== 'cartao' && l.forma !== 'pessoa')
+    .map((l) => ({ data: l.data, valorCentavos: -l.valorCentavos, descricao: l.nota || 'Gasto', origem: 'gasto' }));
   const variavel = gastoVariavelPrevisto(estado, hoje, deMes, ateMes);
-  return [...recebimentos(estado, hoje), ...das, ...fixos, ...parcelas, ...lancados, ...variavel]
+  return [...recebimentos(estado, hoje), ...das, ...fixos, ...parcelas, ...lancados, ...fluxosCartao(estado),
+    ...fluxosPessoas(estado), ...variavel]
     .filter((f) => mesDe(f.data) <= ateMes)
     .sort((a, b) => a.data.localeCompare(b.data));
+}
+
+/** Parcelas do cartão somadas num fluxo por vencimento ("Fatura do cartão"). */
+function fluxosCartao(estado) {
+  const porData = {};
+  for (const p of parcelasNoCartao(estado)) (porData[p.data] ||= []).push(p);
+  const nome = estado.cartao?.nome || CARTAO_PADRAO.nome;
+  return Object.entries(porData).map(([data, ps]) => ({
+    data, valorCentavos: -somar(ps.map((p) => p.valorCentavos)), origem: 'cartao',
+    descricao: `Fatura · ${nome}`,
+    detalhe: ps.map((p) => `${p.lancamento.nota || 'Compra'} ${p.total > 1 ? `(${p.n}/${p.total})` : ''}`.trim()).join(', '),
+  }));
 }
 
 export function saldoInformado(estado) {
@@ -169,5 +189,99 @@ export function gradeSimulador(estado, hoje, mesAlvo, {
         return { dia: d, saldo, diferenca: saldo == null || atual == null ? null : saldo - atual };
       }),
     })),
+  };
+}
+
+// ---------- fluxo dia a dia ----------
+
+/** Último dia do fluxo diário: o escolhido, ou 2 meses depois do saldo informado (limitado ao horizonte). */
+export function fimDoDiario(estado, hoje) {
+  if (estado.caixa.diarioAte) return estado.caixa.diarioAte;
+  const base = estado.caixa.saldoEm || hoje;
+  const fim = somarDias(base, 63);
+  const limite = ultimoDiaDoMes(estado.caixa.horizonte);
+  return fim < limite ? fim : limite;
+}
+
+/**
+ * Saldo corrente dia a dia, do dia do saldo informado (ou hoje) até `ate`:
+ * { dias: [{ data, movimentos, entradas, saidas, saldo, previsto }], menor, final, inicio }
+ * O dia do saldo informado não tem movimentos (o que aconteceu nele já está no saldo).
+ * `menor` = { data, saldo } do ponto mais baixo (o primeiro, se empatar).
+ */
+export function fluxoDiario(estado, hoje, ate = fimDoDiario(estado, hoje)) {
+  const inicio = estado.caixa.saldoEm || hoje;
+  const lista = fluxos(estado, hoje).filter((f) => f.data > inicio && f.data <= ate);
+  const porDia = {};
+  for (const f of lista) (porDia[f.data] ||= []).push(f);
+  let saldo = saldoInformado(estado);
+  const dias = (ate >= inicio ? intervaloDias(inicio, ate) : [inicio]).map((data) => {
+    const movimentos = porDia[data] || [];
+    const entradas = somar(movimentos.filter((m) => m.valorCentavos > 0).map((m) => m.valorCentavos));
+    const saidas = somar(movimentos.filter((m) => m.valorCentavos < 0).map((m) => m.valorCentavos));
+    saldo += entradas + saidas;
+    return { data, movimentos, entradas, saidas, saldo, previsto: data > hoje };
+  });
+  const menor = dias.reduce((a, d) => (d.saldo < a.saldo ? d : a), dias[0]);
+  return { inicio, ate, dias, menor: { data: menor.data, saldo: menor.saldo }, final: dias.at(-1).saldo };
+}
+
+/**
+ * "Saldo mínimo antes de receber": para cada recebimento dentro do fluxo diário, o menor saldo entre o
+ * recebimento anterior (ou o início) e a véspera dele — a folga que você tem até o dinheiro entrar.
+ * [{ recebimento, menor: { data, saldo }, diasAte, saldoDepois }]
+ */
+export function minimosAntesDeReceber(estado, hoje, diario = fluxoDiario(estado, hoje)) {
+  const recs = recebimentos(estado, hoje).filter((r) => r.data > diario.inicio && r.data <= diario.ate);
+  let de = diario.inicio;
+  return recs.map((r) => {
+    const janela = diario.dias.filter((d) => d.data >= de && d.data < r.data);
+    const menor = janela.reduce((a, d) => (d.saldo < a.saldo ? d : a), janela[0] || diario.dias[0]);
+    const dia = diario.dias.find((d) => d.data === r.data);
+    de = r.data;
+    return {
+      recebimento: r,
+      menor: { data: menor.data, saldo: menor.saldo },
+      diasAte: diferencaDias(hoje, r.data),
+      saldoDepois: dia ? dia.saldo : null,
+    };
+  });
+}
+
+/**
+ * Faturas do cartão com o alerta "fatura maior que o que entra no mês":
+ * [{ ...fatura, entradasCentavos, acimaDasEntradas, saldoNoVencimento }]
+ */
+export function faturasComAlerta(estado, hoje, deMes, ateMes) {
+  const recs = recebimentos(estado, hoje);
+  const diario = fluxoDiario(estado, hoje, ultimoDiaDoMes(ateMes));
+  return faturas(estado, deMes, ateMes).map((f) => {
+    const entradasCentavos = somar(recs.filter((r) => mesDe(r.data) === f.mes).map((r) => r.valorCentavos));
+    const dia = diario.dias.find((d) => d.data === f.vencimento);
+    return {
+      ...f, entradasCentavos,
+      acimaDasEntradas: f.totalCentavos > 0 && f.totalCentavos > entradasCentavos,
+      saldoNoVencimento: dia ? dia.saldo : null,
+    };
+  });
+}
+
+/**
+ * Resumo do topo: saldo hoje, próximo recebimento, próxima fatura e saldo com cada pessoa.
+ */
+export function resumoTopo(estado, hoje) {
+  const proxRec = recebimentos(estado, hoje).find((r) => r.data > hoje && !r.real) || null;
+  const mesHoje = mesDe(hoje);
+  const ateMes = estado.caixa.horizonte > mesHoje ? estado.caixa.horizonte : mesHoje;
+  const proxFatura = faturasComAlerta(estado, hoje, mesHoje, ateMes)
+    .find((f) => f.vencimento >= hoje && f.totalCentavos > 0) || null;
+  const diario = fluxoDiario(estado, hoje);
+  return {
+    saldoHoje: saldoAtual(estado, hoje),
+    proximoRecebimento: proxRec,
+    proximaFatura: proxFatura,
+    pessoas: (estado.pessoas || []).map((p) => saldoComPessoa(estado, p, hoje)),
+    menor: diario.menor,
+    final: { data: diario.ate, saldo: diario.final },
   };
 }

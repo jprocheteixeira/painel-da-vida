@@ -111,3 +111,74 @@ export function linhaSaldo({ pontos, limite, titulo, alturaPx = 220 }) {
     <path d="${caminho}" class="g-linha"/>
     ${marcadores}</svg>`;
 }
+
+/**
+ * Saldo corrente dia a dia (degraus: o saldo muda no dia do movimento), com a reserva mínima, o ponto mais
+ * baixo destacado e marcas nos dias de recebimento.
+ * dias: [{ data, saldo, entradas, saidas, previsto }]; menor: { data, saldo }; recebimentos: [datas ISO]
+ */
+export function linhaSaldoDiaria({ dias, limite, menor, recebimentos = [], titulo, hoje, alturaPx = 240 }) {
+  const W = larguraLogica();
+  const H = alturaPx;
+  const m = { t: 22, r: 16, b: 28, l: 58 };
+  const valores = [...dias.map((d) => d.saldo), limite, 0];
+  const { ini, fim, marcas } = escala(Math.min(...valores), Math.max(...valores));
+  const passoX = (W - m.l - m.r) / Math.max(1, dias.length - 1);
+  const x = (i) => m.l + passoX * i;
+  const y = (v) => m.t + (H - m.t - m.b) * (1 - (v - ini) / (fim - ini || 1));
+  const dataCurta = (iso) => `${iso.slice(8)}/${iso.slice(5, 7)}`;
+
+  const grade = marcas.map((v) => `
+    <line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? 'g-base' : 'g-grade'}"/>
+    <text x="${m.l - 8}" y="${y(v) + 4}" class="g-eixo" text-anchor="end">${reaisCompacto(v)}</text>`).join('');
+
+  // degraus: horizontal até o dia seguinte, depois vertical
+  let caminho = '';
+  dias.forEach((d, i) => {
+    caminho += i === 0 ? `M${x(0)},${y(d.saldo)}` : `H${x(i)}V${y(d.saldo)}`;
+  });
+  const base = y(Math.max(ini, 0));
+  const area = `${caminho}V${base}H${x(0)}Z`;
+
+  // rótulos do eixo X: dia 1 de cada mês e o primeiro dia
+  const rotulos = dias.map((d, i) => ((i === 0 || d.data.endsWith('-01'))
+    ? `<line x1="${x(i)}" x2="${x(i)}" y1="${m.t}" y2="${H - m.b}" class="g-grade"/>
+       <text x="${x(i)}" y="${H - 8}" class="g-eixo" text-anchor="${i === 0 ? 'start' : 'middle'}">${i === 0 ? dataCurta(d.data) : mesCurto(d.data.slice(0, 7))}</text>`
+    : '')).join('');
+
+  const iHoje = dias.findIndex((d) => d.data === hoje);
+  const linhaHoje = iHoje > 0 ? `<line x1="${x(iHoje)}" x2="${x(iHoje)}" y1="${m.t}" y2="${H - m.b}" class="g-hoje"/>
+    <text x="${x(iHoje) + 4}" y="${m.t + 10}" class="g-eixo">hoje</text>` : '';
+
+  const marcasRec = recebimentos.map((data) => {
+    const i = dias.findIndex((d) => d.data === data);
+    if (i < 0) return '';
+    return `<path d="M${x(i)},${y(dias[i].saldo) - 9}l-5,-8h10z" class="g-recebimento"/>`;
+  }).join('');
+
+  const im = dias.findIndex((d) => d.data === menor.data);
+  const abaixo = menor.saldo < limite;
+  const rotuloMenor = `menor: ${reaisCompacto(menor.saldo)} em ${dataCurta(menor.data)}`;
+  const xm = x(Math.max(0, im));
+  const ancora = xm > W * 0.7 ? 'end' : xm < W * 0.3 ? 'start' : 'middle';
+  const pontoMenor = im >= 0 ? `
+    <circle cx="${xm}" cy="${y(menor.saldo)}" r="6" class="g-ponto ${abaixo ? 'g-ponto-alerta' : 'g-ponto-menor'}"/>
+    <text x="${xm}" y="${y(menor.saldo) > (H - m.b) - 30 ? y(menor.saldo) - 12 : y(menor.saldo) + 20}" class="g-eixo g-rotulo-menor ${abaixo ? 'g-limite-rotulo' : ''}" text-anchor="${ancora}">${rotuloMenor}</text>` : '';
+
+  const alvos = dias.map((d, i) => {
+    const mov = d.entradas || d.saidas
+      ? ` · entra ${formatarReais(d.entradas)}, sai ${formatarReais(-d.saidas)}` : '';
+    const dica = `${dataCurta(d.data)}: saldo ${formatarReais(d.saldo)}${mov}${d.previsto ? ' (previsto)' : ''}`;
+    return `<rect x="${x(i) - passoX / 2}" y="${m.t}" width="${Math.max(passoX, 2)}" height="${H - m.t - m.b}" class="g-alvo" data-dica="${escapar(dica)}"/>`;
+  }).join('');
+
+  const yl = y(limite);
+  return `<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapar(titulo)}">
+    ${grade}${rotulos}
+    <path d="${area}" class="g-area"/>
+    ${limite > 0 ? `<line x1="${m.l}" x2="${W - m.r}" y1="${yl}" y2="${yl}" class="g-limite"/>
+      <text x="${W - m.r}" y="${yl - 6}" class="g-eixo g-limite-rotulo" text-anchor="end">reserva mínima</text>` : ''}
+    ${linhaHoje}
+    <path d="${caminho}" class="g-linha"/>
+    ${marcasRec}${pontoMenor}${alvos}</svg>`;
+}

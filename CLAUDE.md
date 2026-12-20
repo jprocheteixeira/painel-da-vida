@@ -31,9 +31,9 @@ porque este repositório é público. Ler esse arquivo no início da sessão, se
 ```
 index.html · css/estilo.css · package.json
 src/utils/      datas.js, dinheiro.js
-src/dominio/    feriados.js, calendario.js, contrato.js, oc.js, medicao.js, prazos.js, caixa.js, mei.js, gastos.js, agenda.js, pendencias.js, assistente.js
+src/dominio/    feriados.js, calendario.js, contrato.js, oc.js, medicao.js, prazos.js, caixa.js, mei.js, gastos.js, cartao.js, pessoas.js, agenda.js, pendencias.js, assistente.js
 src/storage/    migracoes.js, repositorio.js, backup.js, exemplo.js (seed fictício)
-src/ui/         app.js (rotas, eventos, salvamento, dicas), util.js, graficos.js, views/{painel,pj,caixa,gastos,ajustes}.js
+src/ui/         app.js (rotas, eventos, salvamento, dicas), util.js, graficos.js, views/{painel,pj,caixa,fluxo,gastos,ajustes}.js
 tests/          *.test.js (node --test) + index.html e navegador/ (rodar no navegador)
 privado/        (fora do Git) meu-perfil.json
 ```
@@ -114,12 +114,27 @@ privado/        (fora do Git) meu-perfil.json
   janela "?"; campos de saldo ficam borrados). Preferência por aparelho (`painel-da-vida:ocultar-valores`). Textos
   copiados (boletim, NF, resumo) continuam com os valores.
 
+- 2026-12-20: **Fluxo de caixa pessoal (schema v7).** Lançamento ganha `forma` (pix, cartao, debito, dinheiro, boleto,
+  pessoa), `parcelas` e `primeiraFatura`; compra no cartão guarda o valor TOTAL e as parcelas saem da regra (resto dos
+  centavos na 1ª). Cartão (`cartao`): fecha 17, vence 20 (editável); compra depois do fechamento vai para a fatura
+  seguinte; no caixa a parcela sai no dia do vencimento. Nos gastos por categoria, a compra conta inteira no mês da compra.
+  **Saldo com a família** (`pessoas`): dinheiro que o usuário entrega vira crédito (sai do caixa na data); compras com
+  forma 'pessoa' consomem o crédito (entram na categoria, não no caixa); negativo = quanto ele deve. **Valor do DAS por
+  mês** (`dasValores`, ex.: guia com multa). DAS só conta como atrasado depois do prazo prorrogado ao próximo dia útil
+  (`mei.prorrogaDiaUtil`, informado pelo usuário; lembrete segue no último dia útil antes). Estimativa mensal pode ficar
+  fora do saldo (`caixa.usarEstimativa`). Caixa ganhou: resumo no topo, saldo **dia a dia** (`caixa.diarioAte`) com
+  ponto mais baixo, mínimo antes de cada recebimento, faturas com alerta quando passam da entrada do mês. Categorias novas
+  pedidas pelo usuário: Carro, Viagem, Combustível, Alimentação, Casa/família, Impostos do MEI (DAS), Estudos/trabalho,
+  Outros (as padrão antigas com nome original foram mescladas nelas). **Importar "pacote mesclar"** (`tipo: 'mesclar'`):
+  acrescenta lançamentos/ajustes por id sem apagar o resto — é como os valores reais entram sem passar pelo Git.
+
 ## Premissas a confirmar com o usuário/contador
 
 - Faturamento MEI conta pelo valor da NF (valor fixo de cada item da OC).
 - Base de contagem dos 30 DDL (emissão, entrada da NF ou fim do mês): não está na OC; padrão "emissão", a confirmar com Compras.
 - Código do serviço da NFS-e combina com o CNAE do MEI (contador).
 - DAS da competência M vence em 20/M+1 (1º DAS: outubro/2026, vence 20/11/2026), R$ 86,05.
+- DAS em dia sem expediente passa para o próximo dia útil (o usuário disse; conferir no PGMEI).
 - Limite proporcional no ano de abertura: R$ 6.750 × meses desde o mês de abertura (inclusive) → 2026 = R$ 20.250.
 
 ## Dependências por computador

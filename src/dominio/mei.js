@@ -12,6 +12,9 @@ import { ehDiaUtil } from './calendario.js';
 export const MEI_PADRAO = Object.freeze({
   valorDasCentavos: 8605,
   diaVencimentoDas: 20,
+  // Premissa informada pelo usuário (conferir no PGMEI): vencimento em dia sem expediente passa para o
+  // próximo dia útil. Só muda quando o DAS conta como ATRASADO; o lembrete segue no último dia útil antes.
+  prorrogaDiaUtil: true,
 });
 
 /** Vencimento do DAS da competência `mes`. */
@@ -19,14 +22,26 @@ export function vencimentoDas(mes, mei = MEI_PADRAO) {
   return `${somarMeses(mes, 1)}-${String(mei.diaVencimentoDas).padStart(2, '0')}`;
 }
 
-/** DAS das competências desde a abertura até `ateMes` (inclusive). */
-export function dasDoPeriodo(aberturaMei, ateMes, mei = MEI_PADRAO) {
+/**
+ * DAS das competências desde a abertura até `ateMes` (inclusive).
+ * `valores` ({ competencia: centavos }) troca o valor de um mês (ex.: DAS pago com multa e juros).
+ */
+export function dasDoPeriodo(aberturaMei, ateMes, mei = MEI_PADRAO, valores = {}) {
   if (!aberturaMei) return [];
   const lista = [];
   for (let m = mesDe(aberturaMei); m <= ateMes; m = somarMeses(m, 1)) {
-    lista.push({ competencia: m, vencimento: vencimentoDas(m, mei), valorCentavos: mei.valorDasCentavos });
+    const valorCentavos = Number.isInteger(valores?.[m]) ? valores[m] : mei.valorDasCentavos;
+    lista.push({ competencia: m, vencimento: vencimentoDas(m, mei), valorCentavos });
   }
   return lista;
+}
+
+/** Prazo final: o vencimento, ou o próximo dia útil se a prorrogação estiver ligada. */
+export function prazoFinalDas(vencimento, feriados, mei = MEI_PADRAO) {
+  if (mei.prorrogaDiaUtil === false) return vencimento;
+  let d = vencimento;
+  while (!ehDiaUtil(d, feriados)) d = somarDias(d, 1);
+  return d;
 }
 
 /** Último dia útil até o vencimento (data segura para pagar). */
@@ -38,14 +53,16 @@ export function dataLembreteDas(vencimento, feriados) {
 
 /**
  * DAS com situação, da abertura até `ateMes`:
- * [{ competencia, vencimento, pagarAte, valorCentavos, pagoEm, pagoPor, pedidoEm }]
+ * [{ competencia, vencimento, pagarAte, prazoFinal, valorCentavos, valorAlterado, pagoEm, pagoPor, pedidoEm }]
  */
 export function situacaoDas(estado, ateMes) {
   const pagos = estado.dasPagos || {};
   const terceiros = estado.dasTerceiros || {};
-  return dasDoPeriodo(estado.perfil.aberturaMei, ateMes, estado.mei).map((d) => ({
+  return dasDoPeriodo(estado.perfil.aberturaMei, ateMes, estado.mei, estado.dasValores).map((d) => ({
     ...d,
+    valorAlterado: Number.isInteger(estado.dasValores?.[d.competencia]),
     pagarAte: dataLembreteDas(d.vencimento, estado.feriados),
+    prazoFinal: prazoFinalDas(d.vencimento, estado.feriados, estado.mei),
     pagoEm: pagos[d.competencia] || null,
     pagoPor: terceiros[d.competencia]?.quem || null,
     pedidoEm: terceiros[d.competencia]?.pedidoEm || null,

@@ -8,16 +8,13 @@ import { somar } from '../utils/dinheiro.js';
 import { dasDoPeriodo, dasDeTerceiro } from './mei.js';
 
 export const CATEGORIAS_PADRAO = Object.freeze([
-  { id: 'mercado', nome: 'Mercado' },
-  { id: 'saude', nome: 'Farmácia/Saúde' },
-  { id: 'contas', nome: 'Contas fixas' },
-  { id: 'transporte', nome: 'Transporte/Carro' },
-  { id: 'roupas', nome: 'Roupas' },
-  { id: 'hobby', nome: 'Hobby' },
-  { id: 'lazer', nome: 'Lazer/Comida fora' },
-  { id: 'estudos', nome: 'Estudos/Faculdade' },
-  { id: 'assinaturas', nome: 'Assinaturas' },
-  { id: 'impostos', nome: 'Impostos (MEI)' },
+  { id: 'carro', nome: 'Carro' },
+  { id: 'viagem', nome: 'Viagem' },
+  { id: 'combustivel', nome: 'Combustível' },
+  { id: 'alimentacao', nome: 'Alimentação' },
+  { id: 'familia', nome: 'Casa/família' },
+  { id: 'impostos', nome: 'Impostos do MEI (DAS)' },
+  { id: 'estudos', nome: 'Estudos/trabalho' },
   { id: 'outros', nome: 'Outros' },
 ]);
 
@@ -25,36 +22,53 @@ export const CATEGORIA_IMPOSTOS = 'impostos';
 
 export const CATEGORIA_RESERVA = 'outros';
 
+/**
+ * Categorias padrão até a v6 → categoria nova (migração v7). Só vale para categorias com o nome padrão
+ * antigo; categorias renomeadas ou criadas pelo usuário ficam como estão.
+ */
+export const CATEGORIAS_V6 = Object.freeze({
+  mercado: { nome: 'Mercado', para: 'alimentacao' },
+  saude: { nome: 'Farmácia/Saúde', para: 'outros' },
+  contas: { nome: 'Contas fixas', para: 'familia' },
+  transporte: { nome: 'Transporte/Carro', para: 'carro' },
+  roupas: { nome: 'Roupas', para: 'outros' },
+  hobby: { nome: 'Hobby', para: 'outros' },
+  lazer: { nome: 'Lazer/Comida fora', para: 'alimentacao' },
+  estudos: { nome: 'Estudos/Faculdade', para: 'estudos' },
+  assinaturas: { nome: 'Assinaturas', para: 'outros' },
+  impostos: { nome: 'Impostos (MEI)', para: 'impostos' },
+});
+
 /** Itens sugeridos da estimativa mensal (o usuário preenche ou exclui). */
 export const ESTIMATIVAS_PADRAO = Object.freeze([
-  { id: 'e-aluguel', nome: 'Aluguel', categoriaId: 'contas' },
-  { id: 'e-contas', nome: 'Luz, água e internet', categoriaId: 'contas' },
-  { id: 'e-celular', nome: 'Celular', categoriaId: 'contas' },
-  { id: 'e-mercado', nome: 'Mercado', categoriaId: 'mercado' },
-  { id: 'e-gasolina', nome: 'Gasolina', categoriaId: 'transporte' },
-  { id: 'e-carro', nome: 'Carro (manutenção, seguro)', categoriaId: 'transporte' },
-  { id: 'e-saude', nome: 'Farmácia/Saúde', categoriaId: 'saude' },
-  { id: 'e-lazer', nome: 'Lazer/Comida fora', categoriaId: 'lazer' },
+  { id: 'e-aluguel', nome: 'Aluguel', categoriaId: 'familia' },
+  { id: 'e-contas', nome: 'Luz, água e internet', categoriaId: 'familia' },
+  { id: 'e-celular', nome: 'Celular', categoriaId: 'familia' },
+  { id: 'e-mercado', nome: 'Mercado', categoriaId: 'alimentacao' },
+  { id: 'e-gasolina', nome: 'Gasolina', categoriaId: 'combustivel' },
+  { id: 'e-carro', nome: 'Carro (manutenção, seguro)', categoriaId: 'carro' },
+  { id: 'e-saude', nome: 'Farmácia/Saúde', categoriaId: 'outros' },
+  { id: 'e-lazer', nome: 'Lazer/Comida fora', categoriaId: 'alimentacao' },
   { id: 'e-faculdade', nome: 'Faculdade/Estudos', categoriaId: 'estudos' },
-  { id: 'e-assinaturas', nome: 'Assinaturas (streaming etc.)', categoriaId: 'assinaturas' },
-  { id: 'e-roupas', nome: 'Roupas', categoriaId: 'roupas' },
+  { id: 'e-assinaturas', nome: 'Assinaturas (streaming etc.)', categoriaId: 'outros' },
+  { id: 'e-roupas', nome: 'Roupas', categoriaId: 'outros' },
   { id: 'e-outros', nome: 'Outros', categoriaId: 'outros' },
 ]);
 
 /** Gastos comuns que não vêm na lista, para adicionar com um toque. */
 export const SUGESTOES_ESTIMATIVA = Object.freeze([
   { nome: 'Corte de cabelo', categoriaId: 'outros' },
-  { nome: 'Academia', categoriaId: 'saude' },
-  { nome: 'Plano de saúde', categoriaId: 'saude' },
-  { nome: 'Dentista', categoriaId: 'saude' },
-  { nome: 'Uber/ônibus', categoriaId: 'transporte' },
-  { nome: 'Seguro do carro', categoriaId: 'transporte' },
-  { nome: 'IPVA (÷12)', categoriaId: 'transporte' },
-  { nome: 'Delivery', categoriaId: 'lazer' },
-  { nome: 'Pet', categoriaId: 'outros' },
+  { nome: 'Academia', categoriaId: 'outros' },
+  { nome: 'Plano de saúde', categoriaId: 'outros' },
+  { nome: 'Dentista', categoriaId: 'outros' },
+  { nome: 'Uber/ônibus', categoriaId: 'carro' },
+  { nome: 'Seguro do carro', categoriaId: 'carro' },
+  { nome: 'IPVA (÷12)', categoriaId: 'carro' },
+  { nome: 'Delivery', categoriaId: 'alimentacao' },
+  { nome: 'Pet', categoriaId: 'familia' },
   { nome: 'Presentes', categoriaId: 'outros' },
   { nome: 'Cursos e livros', categoriaId: 'estudos' },
-  { nome: 'Jogos', categoriaId: 'hobby' },
+  { nome: 'Jogos', categoriaId: 'outros' },
 ]);
 
 export function estimativasPadrao() {
@@ -105,7 +119,8 @@ export function ocorrenciasFixo(rec, deMes, ateMes) {
 }
 
 /**
- * Todos os gastos do mês, de todas as origens:
+ * Todos os gastos do mês, de todas as origens (compra no cartão conta inteira no mês da compra; as parcelas
+ * aparecem na fatura e no caixa):
  * [{ id, data, valorCentavos, categoriaId, descricao, origem: 'manual'|'fixo'|'parcela'|'das', refId }]
  * O DAS do MEI entra sozinho no mês do vencimento (ou do pagamento, se já foi pago).
  */
@@ -113,10 +128,10 @@ export function gastosDoMes(estado, mes) {
   const manuais = estado.lancamentos
     .filter((l) => mesDe(l.data) === mes)
     .map((l) => ({ id: l.id, data: l.data, valorCentavos: l.valorCentavos, categoriaId: l.categoriaId,
-      descricao: l.nota || '', origem: 'manual', refId: l.id }));
+      descricao: l.nota || '', origem: 'manual', refId: l.id, lancamento: l }));
   const fixos = estado.recorrencias.flatMap((r) => ocorrenciasFixo(r, mes, mes).map((o) => ({
     id: `fixo:${r.id}:${mes}`, data: o.data, valorCentavos: o.valorCentavos,
-    categoriaId: r.categoriaId || 'contas', descricao: r.descricao, origem: 'fixo', refId: r.id,
+    categoriaId: r.categoriaId || 'familia', descricao: r.descricao, origem: 'fixo', refId: r.id,
   })));
   const parcelas = estado.parcelamentos.flatMap((p) => ocorrenciasParcelamento(p)
     .filter((o) => mesDe(o.data) === mes)
@@ -126,7 +141,7 @@ export function gastosDoMes(estado, mes) {
       origem: 'parcela', refId: p.id,
     })));
   const pagos = estado.dasPagos || {};
-  const das = dasDoPeriodo(estado.perfil?.aberturaMei, somarMeses(mes, 1), estado.mei)
+  const das = dasDoPeriodo(estado.perfil?.aberturaMei, somarMeses(mes, 1), estado.mei, estado.dasValores)
     .filter((d) => !dasDeTerceiro(estado, d.competencia)) // pago por outra pessoa: não é gasto do usuário
     .map((d) => ({ ...d, data: pagos[d.competencia] || d.vencimento }))
     .filter((d) => mesDe(d.data) === mes)
@@ -179,4 +194,21 @@ let contador = 0;
 export function novoId(prefixo) {
   contador = (contador + 1) % 1000;
   return `${prefixo}${Date.now().toString(36)}${contador.toString(36)}`;
+}
+
+/**
+ * Totais por categoria em vários meses (gasto conta no mês da compra; DAS no mês do vencimento/pagamento):
+ * { meses, categorias: [{ id, nome, porMes: { mes: centavos }, total }], totalPorMes, total }
+ * Categorias sem gasto em nenhum dos meses ficam de fora.
+ */
+export function totaisPorCategoria(estado, meses) {
+  const conhecidas = new Set(estado.categorias.map((c) => c.id));
+  const porMesItens = Object.fromEntries(meses.map((m) => [m, gastosDoMes(estado, m)
+    .map((i) => (conhecidas.has(i.categoriaId) ? i : { ...i, categoriaId: CATEGORIA_RESERVA }))]));
+  const categorias = estado.categorias.map((c) => {
+    const porMes = Object.fromEntries(meses.map((m) => [m, totalDeGastos(porMesItens[m].filter((i) => i.categoriaId === c.id))]));
+    return { id: c.id, nome: c.nome, porMes, total: somar(Object.values(porMes)) };
+  }).filter((c) => c.total > 0).sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome));
+  const totalPorMes = Object.fromEntries(meses.map((m) => [m, totalDeGastos(porMesItens[m])]));
+  return { meses, categorias, totalPorMes, total: somar(Object.values(totalPorMes)) };
 }
