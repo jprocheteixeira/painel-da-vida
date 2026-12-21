@@ -67,6 +67,20 @@ export function parcelasDoLancamento(l, cartao = CARTAO_PADRAO) {
   });
 }
 
+/**
+ * Situação de um lançamento: 'pendente' (a confirmar, marcado pelo usuário), 'pago' (marcado, ou todo o dinheiro
+ * já saiu até hoje) ou 'previsto'. Compra no cartão só fica paga depois do vencimento da última parcela.
+ */
+export function statusDoLancamento(l, hoje, cartao = CARTAO_PADRAO) {
+  if (l.status === 'pendente') return 'pendente';
+  if (l.status === 'pago') return 'pago';
+  const ultima = parcelasDoLancamento(l, cartao).at(-1);
+  const sai = l.forma === 'pessoa' ? l.data : ultima.data;
+  return sai <= hoje ? 'pago' : 'previsto';
+}
+
+export const ROTULO_STATUS = Object.freeze({ pago: 'Pago', previsto: 'Previsto', pendente: 'A confirmar' });
+
 /** Todas as parcelas de compras no cartão, com o lançamento de origem. */
 export function parcelasNoCartao(estado) {
   const cartao = estado.cartao || CARTAO_PADRAO;

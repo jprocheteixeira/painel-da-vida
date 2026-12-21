@@ -35,7 +35,7 @@ test('migração v5 → v6 (Ordem de Compra) não perde dados', () => {
     meta: { ultimoBackup: '2026-10-30', exemplo: false },
   };
   const d = migrar(structuredClone(v5));
-  assert.equal(d.versao, 7);
+  assert.equal(d.versao, VERSAO_ATUAL);
   assert.equal(d.contrato.numeroOC, '1234567');
   assert.equal(d.contrato.emailDanfse, 'nf@exemplo.invalid');
   assert.ok(!('pedidoCompra' in d.contrato) && !('emailEnvio' in d.contrato));
@@ -54,8 +54,9 @@ test('migração v5 → v6 (Ordem de Compra) não perde dados', () => {
     assert.deepEqual(d[chave], v5[chave], chave);
   }
   // v7: o lançamento ganha forma/parcelas e a categoria padrão antiga 'mercado' vira 'alimentacao'
-  assert.deepEqual(d.lancamentos, [{ ...v5.lancamentos[0], categoriaId: 'alimentacao', forma: null, parcelas: 1 }]);
-  assert.deepEqual({ ...d.caixa, usarEstimativa: undefined, diarioAte: undefined }, { ...v5.caixa, usarEstimativa: undefined, diarioAte: undefined });
+  assert.deepEqual(d.lancamentos, [{ status: null, ...v5.lancamentos[0], categoriaId: 'alimentacao', forma: null, parcelas: 1 }]);
+  const semNovos = (c) => ({ ...c, usarEstimativa: undefined, diarioAte: undefined, incluirPendentes: undefined });
+  assert.deepEqual(semNovos(d.caixa), semNovos(v5.caixa));
   assert.ok(d.pendencias.length > 5);
   // descrição personalizada é mantida
   assert.equal(migrar({ ...structuredClone(v5), contrato: { descricaoServico: 'Minha descrição' } }).contrato.descricaoServico,

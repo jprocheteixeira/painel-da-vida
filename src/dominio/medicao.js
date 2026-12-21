@@ -106,6 +106,7 @@ export function periodoDaMedicao(mes, contrato) {
  * - emissão: data real; senão a prevista dentro da janela (ver `emissaoPrevista`);
  * - pagamento: base (emissão, padrão) + prazo em dias corridos, passando para o próximo dia útil.
  *   Sem NF emitida, vem também o intervalo { maisCedo, maisTarde } (emissão no início ou no fim da janela).
+ *   Se o usuário informou a data em que espera receber (`medicao.pagamentoInformado`), ela vale até o pagamento real.
  */
 export function datasChave(mes, { contrato, feriados, medicao, hoje = '0000-01-01' }) {
   const item = itemDoMes(contrato, mes);
@@ -122,7 +123,8 @@ export function datasChave(mes, { contrato, feriados, medicao, hoje = '0000-01-0
   const janela = h.nf_emitida || !prev ? janelaItem : janelaNF(prev.mes, contrato);
   const envio = h.aguardando_pagamento || null;
   const pagamentoPrevisto = dataPagamento(emissao, contrato, feriados, envio);
-  const intervalo = h.nf_emitida || !prev
+  const informado = !h.pago && medicao?.pagamentoInformado ? medicao.pagamentoInformado : null;
+  const intervalo = informado ? { maisCedo: informado, maisTarde: informado } : h.nf_emitida || !prev
     ? { maisCedo: pagamentoPrevisto, maisTarde: pagamentoPrevisto }
     : { maisCedo: dataPagamento(prev.maisCedo, contrato, feriados), maisTarde: dataPagamento(prev.maisTarde, contrato, feriados) };
 
@@ -136,7 +138,10 @@ export function datasChave(mes, { contrato, feriados, medicao, hoje = '0000-01-0
     aprovacao: { prazo: aprovacaoPrazo, data: h.aprovado || aprovacaoPrazo, real: Boolean(h.aprovado) },
     emissaoNF: { data: emissao, real: Boolean(h.nf_emitida) },
     envioNF: { data: envio || emissao, real: Boolean(envio) },
-    pagamento: { data: h.pago || pagamentoPrevisto, previsto: pagamentoPrevisto, real: Boolean(h.pago), ...intervalo },
+    pagamento: {
+      data: h.pago || informado || pagamentoPrevisto, previsto: pagamentoPrevisto, real: Boolean(h.pago),
+      informado: Boolean(informado), ...intervalo,
+    },
   };
 }
 

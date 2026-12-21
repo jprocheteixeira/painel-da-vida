@@ -128,6 +128,13 @@ privado/        (fora do Git) meu-perfil.json
   Outros (as padrão antigas com nome original foram mescladas nelas). **Importar "pacote mesclar"** (`tipo: 'mesclar'`):
   acrescenta lançamentos/ajustes por id sem apagar o resto — é como os valores reais entram sem passar pelo Git.
 
+- 2026-12-21: **Situação do lançamento (schema v8):** `status` null (pela data: pago quando o dinheiro sai; cartão só
+  depois da última parcela), 'pago' ou 'pendente' (a confirmar, ex.: viagem ainda não decidida). Os "a confirmar" entram
+  no saldo por padrão; `caixa.incluirPendentes = false` tira. **Sua previsão de recebimento** (`medicao.pagamentoInformado`):
+  vale até o pagamento real. Caixa ganhou "Entradas × saídas por mês" e, no topo, o **próximo vencimento** (fatura ou
+  DAS, o que vier primeiro; somados quando no mesmo dia). Atenção: depois do dia 20, NF não marcada como emitida = janela
+  perdida (o recebimento vai para o mês seguinte) — marcar a NF em Trabalho PJ.
+
 ## Premissas a confirmar com o usuário/contador
 
 - Faturamento MEI conta pelo valor da NF (valor fixo de cada item da OC).

@@ -10,7 +10,7 @@ import { CARTAO_PADRAO } from '../dominio/cartao.js';
 import { pendenciasPadrao } from '../dominio/pendencias.js';
 import { somarMeses } from '../utils/datas.js';
 
-export const VERSAO_ATUAL = 7;
+export const VERSAO_ATUAL = 8;
 export const ANOS_FERIADOS = [2026, 2027];
 
 export function contasPadrao() {
@@ -144,6 +144,12 @@ const MIGRACOES = [
       pessoas: Array.isArray(dados.pessoas) ? dados.pessoas : [],
     };
   },
+  // 7 → 8: situação do lançamento (`status`: null = pela data, 'pago' ou 'pendente' = a confirmar) e opção de
+  // deixar os "a confirmar" fora do saldo (`caixa.incluirPendentes`, padrão: entram).
+  (dados) => ({
+    ...dados, versao: 8,
+    lancamentos: (Array.isArray(dados.lancamentos) ? dados.lancamentos : []).map((l) => ({ status: null, ...l })),
+  }),
 ];
 
 /** Descrição padrão da NF até a v5 (trocada pela da OC se o usuário não tiver mudado). */

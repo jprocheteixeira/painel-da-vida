@@ -6,13 +6,13 @@ import {
 } from '../../utils/datas.js';
 import { formatarReais, lerReais, centavosParaCampo } from '../../utils/dinheiro.js';
 import {
-  resumoTopo, fluxoDiario, minimosAntesDeReceber, faturasComAlerta, recebimentos, fimDoDiario,
+  resumoTopo, fluxoDiario, minimosAntesDeReceber, faturasComAlerta, recebimentos, fimDoDiario, entradasSaidasPorMes,
 } from '../../dominio/caixa.js';
 import { saldoComPessoa } from '../../dominio/pessoas.js';
 import { dividirParcelas } from '../../dominio/cartao.js';
 import { novoId } from '../../dominio/gastos.js';
 import { html, icone } from '../util.js';
-import { linhaSaldoDiaria } from '../graficos.js';
+import { linhaSaldoDiaria, barrasAgrupadas } from '../graficos.js';
 
 const curta = (iso) => formatarData(iso).slice(0, 5);
 const emDias = (n) => (n === 0 ? 'hoje' : n === 1 ? 'amanhã' : n < 0 ? `há ${-n} dias` : `em ${n} dias`);
@@ -25,7 +25,7 @@ export function resumoKpis(estado, hoje) {
   const informado = Boolean(estado.caixa.saldoEm);
   const tom = (v) => (!informado ? '' : v < reserva ? 'kpi-ruim' : 'kpi-bom');
   const rec = r.proximoRecebimento;
-  const fat = r.proximaFatura;
+  const venc = r.proximoVencimento;
   const pessoa = r.pessoas[0];
   return html`
     <section class="bento bento-5" aria-label="Resumo do caixa">
@@ -39,10 +39,10 @@ export function resumoKpis(estado, hoje) {
         <p class="kpi-valor">${rec ? formatarReais(rec.valorCentavos) : '—'}</p>
         <p class="kpi-detalhe">${rec ? `item ${rec.item} · ${formatarData(rec.data)} (${emDias(diferencaDias(hoje, rec.data))})${rec.maisCedo !== rec.maisTarde ? ` · entre ${curta(rec.maisCedo)} e ${curta(rec.maisTarde)}` : ''}` : 'nada previsto'}</p>
       </article>
-      <article class="kpi ${fat?.acimaDasEntradas ? 'kpi-ruim' : ''}">
-        <p class="kpi-rotulo">Próxima fatura</p>
-        <p class="kpi-valor">${fat ? formatarReais(fat.totalCentavos) : '—'}</p>
-        <p class="kpi-detalhe">${fat ? `vence ${formatarData(fat.vencimento)} · ${fat.itens.length} ${fat.itens.length === 1 ? 'item' : 'itens'}` : 'nenhuma compra no cartão'}</p>
+      <article class="kpi ${venc?.tipo === 'fatura' && venc.fatura.acimaDasEntradas ? 'kpi-ruim' : ''}">
+        <p class="kpi-rotulo">Próximo vencimento</p>
+        <p class="kpi-valor">${venc ? formatarReais(r.vencimentosNoMesmoDia.reduce((a, v) => a + v.valorCentavos, 0)) : '—'}</p>
+        <p class="kpi-detalhe">${venc ? `${r.vencimentosNoMesmoDia.map((v) => (v.tipo === 'das' ? `DAS ${v.competencia.slice(5)}/${v.competencia.slice(0, 4)}` : `fatura (${v.fatura.itens.length} ${v.fatura.itens.length === 1 ? 'item' : 'itens'})`)).join(' + ')} · ${formatarData(venc.data)} (${emDias(diferencaDias(hoje, venc.data))})` : 'nada a pagar'}</p>
       </article>
       <article class="kpi ${pessoa ? (pessoa.devo ? 'kpi-ruim' : '') : ''}">
         <p class="kpi-rotulo">${pessoa ? `Saldo com ${pessoa.pessoa.nome.toLowerCase() === 'mãe' ? 'a mãe' : pessoa.pessoa.nome}` : 'Saldo com outra pessoa'}</p>
@@ -85,7 +85,7 @@ export function cartaoDiario(estado, hoje) {
       return html`<tr class="${dia.previsto ? 'linha-prevista' : ''} ${ehMenor ? 'linha-menor' : ''}">
         <td class="num">${html.cru(k === 0 ? html`${curta(dia.data)} <small class="subtitulo">${nomeSemana(dia.data, true)}</small>` : '')}</td>
         <td>${mv.descricao}${html.cru(mv.detalhe ? html`<br><small class="subtitulo">${mv.detalhe}</small>` : '')}</td>
-        <td><span class="etiqueta">${ROTULO_ORIGEM[mv.origem] || mv.origem}</span></td>
+        <td><span class="etiqueta">${ROTULO_ORIGEM[mv.origem] || mv.origem}</span>${html.cru(mv.pendente ? ' <span class="etiqueta etiqueta-pendente">a confirmar</span>' : '')}</td>
         <td class="dir num ${mv.valorCentavos > 0 ? 'valor-bom' : ''}">${formatarReais(mv.valorCentavos, { sinal: true })}</td>
         <td class="dir num ${abaixo ? 'valor-alerta' : ''}">${html.cru(ultimo ? `${abaixo ? icone('alerta', 'ic ic-p') : ''}${formatarReais(dia.saldo)}${ehMenor ? ' <small>(menor)</small>' : ''}` : '')}</td>
       </tr>`;
@@ -131,6 +131,33 @@ function cartaoMinimos(estado, hoje, diario) {
         </tr>`;
       }))}</tbody>
     </table></div>`;
+}
+
+// ---------- entradas × saídas por mês ----------
+
+export function cartaoEntradasSaidas(estado, hoje) {
+  const linhas = entradasSaidasPorMes(estado, hoje);
+  const grafico = barrasAgrupadas({
+    linhas, titulo: 'Entradas e saídas por mês',
+    series: [
+      { nome: 'Entradas', chave: 'entradas', cor: '--serie-2', previsto: (l) => l.previsto },
+      { nome: 'Saídas', chave: 'saidas', cor: '--serie-1', previsto: (l) => l.previsto },
+    ],
+  });
+  return html`
+    <section class="cartao" aria-labelledby="t-es">
+      <h2 id="t-es">Entradas × saídas por mês</h2>
+      <div class="legenda" aria-hidden="true"><span><i style="background:var(--serie-2)"></i>Entradas</span><span><i style="background:var(--serie-1)"></i>Saídas</span></div>
+      ${html.cru(grafico)}
+      <div class="tabela-rolagem"><table class="tabela">
+        <thead><tr><th scope="col">Mês</th><th scope="col" class="dir">Entradas</th><th scope="col" class="dir">Saídas</th><th scope="col" class="dir">Diferença</th><th scope="col" class="dir">Saldo no fim</th></tr></thead>
+        <tbody>${html.cru(linhas.map((l) => html`<tr><th scope="row">${nomeMes(l.mes, true)}</th>
+          <td class="dir num">${formatarReais(l.entradas)}</td><td class="dir num">${formatarReais(l.saidas)}</td>
+          <td class="dir num ${l.entradas - l.saidas < 0 ? 'valor-ruim' : 'valor-bom'}">${formatarReais(l.entradas - l.saidas, { sinal: true })}</td>
+          <td class="dir num">${formatarReais(l.saldoFinal)}</td></tr>`))}</tbody>
+      </table></div>
+      <p class="subtitulo">Só o período do saldo dia a dia; o primeiro mês começa no dia do saldo informado. Barras apagadas têm valores previstos.</p>
+    </section>`;
 }
 
 // ---------- faturas do cartão ----------
@@ -240,6 +267,8 @@ export function camposFluxo(estado, hoje) {
     <div class="campos campos-2">
       <label class="campo"><span>Mostrar até</span><input type="date" id="diario-ate" value="${fimDoDiario(estado, hoje)}" data-ao-mudar="diarioAte">
         <small>Começa no dia do saldo informado.</small></label>
+      <label class="campo campo-check"><input type="checkbox" id="incluir-pendentes" ${html.cru(estado.caixa.incluirPendentes !== false ? 'checked' : '')} data-ao-mudar="incluirPendentes">
+        <span>Contar no saldo os gastos “a confirmar” (ex.: viagem ainda não decidida)</span></label>
       <label class="campo campo-check"><input type="checkbox" id="usar-estimativa" ${html.cru(estado.caixa.usarEstimativa !== false ? 'checked' : '')} data-ao-mudar="usarEstimativa">
         <span>Somar a estimativa mensal de gastos (Gastos → “Quanto você gasta por mês”) como mínimo do mês</span></label>
     </div>`;
@@ -317,6 +346,17 @@ export const acoesFluxo = {
       e.caixa.diarioAte = el.value;
       if (mesDe(el.value) > e.caixa.horizonte) e.caixa.horizonte = mesDe(el.value);
     }, { aviso: 'Salvo.' });
+  },
+  incluirPendentes(el, ev, ctx) {
+    ctx.atualizar((e) => { e.caixa.incluirPendentes = el.checked; }, { aviso: el.checked ? 'Os gastos a confirmar entram no saldo.' : 'Os gastos a confirmar saíram do saldo.' });
+  },
+  previsaoRecebimento(el, ev, ctx) {
+    const mes = el.dataset.mes;
+    if (el.value && !ehDataISO(el.value)) return;
+    ctx.atualizar((e) => {
+      const m = e.medicoes[mes] || { mes, estado: 'trabalhando', historico: {}, resumo: '', numeroNF: '' };
+      e.medicoes[mes] = { ...m, pagamentoInformado: el.value || null };
+    }, { aviso: el.value ? `Previsão salva: ${formatarData(el.value)}.` : 'Voltou à previsão do contrato.' });
   },
   usarEstimativa(el, ev, ctx) {
     ctx.atualizar((e) => { e.caixa.usarEstimativa = el.checked; }, { aviso: el.checked ? 'A estimativa mensal entra no saldo.' : 'A estimativa mensal saiu do saldo.' });

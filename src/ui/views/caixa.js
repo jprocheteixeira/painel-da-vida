@@ -12,7 +12,7 @@ import { html, icone } from '../util.js';
 import { barrasAgrupadas, linhaSaldo } from '../graficos.js';
 import { faixaExemplo } from './pj.js';
 import {
-  resumoKpis, cartaoDiario, cartaoFaturas, cartaoPessoas, camposFluxo, acoesFluxo,
+  resumoKpis, cartaoDiario, cartaoFaturas, cartaoPessoas, camposFluxo, acoesFluxo, cartaoEntradasSaidas,
 } from './fluxo.js';
 
 export function titulo() {
@@ -50,6 +50,7 @@ export function render(ctx) {
 
     <div class="grade grade-2">
       ${html.cru(cartaoDiario(estado, hoje))}
+      ${html.cru(cartaoEntradasSaidas(estado, hoje))}
       ${html.cru(cartaoFaturas(estado, hoje))}
       ${html.cru(cartaoPessoas(estado, hoje))}
       ${html.cru(cartaoDas(estado, hoje))}
@@ -114,14 +115,17 @@ function tabelaRecebimentos(estado, hoje) {
   return html`
     <p class="rotulo" style="margin-top:12px">Recebimentos da OC</p>
     <div class="tabela-rolagem"><table class="tabela">
-      <thead><tr><th scope="col">Item</th><th scope="col" class="dir">Valor</th><th scope="col" class="dir">Previsto</th><th scope="col" class="dir">Intervalo</th></tr></thead>
+      <thead><tr><th scope="col">Item</th><th scope="col" class="dir">Valor</th><th scope="col" class="dir">Previsto</th><th scope="col" class="dir">Intervalo</th><th scope="col">Sua previsão</th></tr></thead>
       <tbody>${html.cru(recs.map((r) => html`<tr class="${r.perdida ? 'linha-atrasada' : ''}">
         <th scope="row">Item ${r.item}${html.cru(r.perdida ? `<br><small class="valor-ruim">${icone('alerta', 'ic ic-p')}perdeu a janela</small>` : '')}</th>
         <td class="dir num">${formatarReais(r.valorCentavos)}</td>
         <td class="dir num">${formatarData(r.data)}${r.real ? ' ✓' : ''}</td>
-        <td class="dir num">${r.real ? 'recebido' : r.maisCedo === r.maisTarde ? 'NF emitida' : `${formatarData(r.maisCedo).slice(0, 5)} a ${formatarData(r.maisTarde).slice(0, 5)}`}</td>
+        <td class="dir num">${r.real ? 'recebido' : r.informado ? 'sua previsão' : r.maisCedo === r.maisTarde ? 'NF emitida' : `${formatarData(r.maisCedo).slice(0, 5)} a ${formatarData(r.maisTarde).slice(0, 5)}`}</td>
+        <td>${html.cru(r.real ? '' : html`<label class="visualmente-oculto" for="prev-${r.competencia}">Data em que você espera receber o item ${r.item}</label>
+          <input type="date" id="prev-${r.competencia}" class="select-pequeno" value="${estado.medicoes[r.competencia]?.pagamentoInformado || ''}" data-ao-mudar="previsaoRecebimento" data-mes="${r.competencia}">`)}</td>
       </tr>`))}</tbody>
-    </table></div>`;
+    </table></div>
+    <p class="subtitulo">“Sua previsão”: a data em que você espera o dinheiro (ex.: o que Compras informou). Vale até você marcar o pagamento em Trabalho PJ; em branco, usa a conta do contrato.</p>`;
 }
 
 function cartaoProjecao(estado, proj, reserva) {
