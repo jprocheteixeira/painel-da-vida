@@ -185,6 +185,12 @@ function cartaoDados(estado) {
         <button type="button" class="btn btn-primario" data-acao="exportar">Baixar backup (.json)</button>
         <label class="btn">Importar backup<input type="file" accept="application/json,.json" class="visualmente-oculto" data-ao-mudar="importar"></label>
       </div>
+      <details class="colar-backup">
+        <summary>Não consegue baixar o arquivo? Cole o texto aqui</summary>
+        <label class="campo"><span>Texto do backup (começa com <code>{</code> e termina com <code>}</code>)</span>
+          <textarea id="texto-backup" rows="6" spellcheck="false" autocomplete="off"></textarea></label>
+        <div class="linha-acoes"><button type="button" class="btn" data-acao="importarColado">Importar texto colado</button></div>
+      </details>
       <div class="linha-acoes">
         ${html.cru(estado.meta.exemplo
           ? '<button type="button" class="btn" data-acao="apagarExemplo">Apagar dados de exemplo</button>'
@@ -325,8 +331,15 @@ export const acoes = {
   importar(el, ev, ctx) {
     const arquivo = el.files?.[0];
     if (!arquivo) return;
-    if (!confirm('Importar este backup substitui todos os dados deste aparelho. Continuar?')) { el.value = ''; return; }
+    el.value = '';
     ctx.importarArquivo(arquivo);
+  },
+
+  importarColado(el, ev, ctx) {
+    const campo = document.getElementById('texto-backup');
+    const texto = campo?.value.trim();
+    if (!texto) { ctx.avisar('Cole o texto do backup no campo.', true); return; }
+    ctx.importarTexto(texto);
   },
 
   apagarTudo(el, ev, ctx) {
