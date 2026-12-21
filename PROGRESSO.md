@@ -35,6 +35,11 @@
   próximo vencimento (fatura ou DAS) no topo. 79/79 testes.
 - Novo arquivo de importação (versão 2, dados da planilha do usuário) entregue fora do Git; conferido com as contas dele.
   Montagem dos pneus sugerida para o dia do recebimento de janeiro (mantém mais folga antes de receber).
+- PRs #8, #9 e #10 mesclados. No celular o .json abria no ChatGPT em vez de ir para o app; por isso:
+  **importar colando o texto** (Ajustes → Dados e backup) e **importar por link** (`#importar=<JSON em base64url>`;
+  o que vem depois do # não vai ao servidor). Usuário reinstalou o app no celular; o perfil (contrato/OC) talvez
+  precise voltar do backup de outro aparelho.
+- A publicação do PR #10 no Pages falhou por erro 503 do GitHub e a nova tentativa ficou presa na fila.
 
 ### 20/12/2026 — sessão na nuvem
 - Fluxo de caixa pessoal (schema v7): forma de pagamento, compras no cartão com parcelas e fatura por mês (alerta se
