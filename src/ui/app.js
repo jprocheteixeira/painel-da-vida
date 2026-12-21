@@ -70,19 +70,32 @@ function exportar() {
 
 export async function importarArquivo(arquivo) {
   try {
-    const lido = lerArquivo(await arquivo.text());
-    if (lido.tipo === 'mesclar') {
-      const desc = lido.pacote.descricao ? `\n\n${lido.pacote.descricao}` : '';
-      if (!confirm(`Este arquivo ACRESCENTA lançamentos e ajustes aos seus dados (não apaga contrato, OC nem dias marcados).${desc}\n\nContinuar?`)) return;
-      ctx.substituirEstado(mesclarPacote(estado, lido.pacote), 'Lançamentos importados.');
-      return;
-    }
-    ctx.substituirEstado(lido.estado, 'Backup importado.');
+    importarTexto(await arquivo.text());
   } catch (erro) {
     avisar(erro.message, true);
   }
 }
+
+/** Importa um backup ou um pacote "mesclar" a partir do texto (arquivo ou colado). Devolve true se importou. */
+export function importarTexto(texto) {
+  try {
+    const lido = lerArquivo(texto);
+    if (lido.tipo === 'mesclar') {
+      const desc = lido.pacote.descricao ? `\n\n${lido.pacote.descricao}` : '';
+      if (!confirm(`Este arquivo ACRESCENTA lançamentos e ajustes aos seus dados (não apaga contrato, OC nem dias marcados).${desc}\n\nContinuar?`)) return;
+      ctx.substituirEstado(mesclarPacote(estado, lido.pacote), 'Lançamentos importados.');
+      return true;
+    }
+    if (!confirm('Importar este backup substitui todos os dados deste aparelho. Continuar?')) return false;
+    ctx.substituirEstado(lido.estado, 'Backup importado.');
+    return true;
+  } catch (erro) {
+    avisar(erro.message, true);
+    return false;
+  }
+}
 ctx.importarArquivo = importarArquivo;
+ctx.importarTexto = importarTexto;
 
 ctx.carregarExemplo = () => {
   const temDados = Boolean(estado.contrato.inicio) || Object.keys(estado.marcas).length > 0;
