@@ -258,7 +258,30 @@ document.addEventListener('submit', (ev) => {
   if (fn) fn(el, ev, ctx);
 });
 
+// link de importação: #importar=<JSON em base64url>. O que vem depois de # não vai para o servidor.
+function textoDoLinkDeImportacao() {
+  const m = location.hash.match(/^#importar=([A-Za-z0-9_-]+)/);
+  if (!m) return null;
+  history.replaceState(null, '', `${location.pathname}${location.search}#/caixa`);
+  try {
+    const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  } catch {
+    avisar('O link de importação está incompleto. Copie o link inteiro.', true);
+    return null;
+  }
+}
+function importarDoLink() {
+  const texto = textoDoLinkDeImportacao();
+  if (texto == null) return false;
+  render();
+  setTimeout(() => importarTexto(texto), 50);
+  return true;
+}
+
 window.addEventListener('hashchange', () => {
+  if (importarDoLink()) return;
   const antes = ctx.rota.nome;
   render();
   if (lerRota().nome !== antes) { window.scrollTo(0, 0); main.focus({ preventScroll: true }); }
@@ -333,5 +356,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 
 window.__painelIniciado = true;
-render();
+if (!importarDoLink()) render();
 if (inicial.aviso) avisar(inicial.aviso, true);
