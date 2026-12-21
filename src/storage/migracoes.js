@@ -5,11 +5,12 @@ import { CONTRATO_PADRAO } from '../dominio/contrato.js';
 import { completarFeriados } from '../dominio/feriados.js';
 import { CAIXA_PADRAO } from '../dominio/caixa.js';
 import { MEI_PADRAO } from '../dominio/mei.js';
-import { categoriasPadrao, estimativasPadrao } from '../dominio/gastos.js';
+import { categoriasPadrao, estimativasPadrao, CATEGORIAS_PADRAO, CATEGORIAS_V6 } from '../dominio/gastos.js';
+import { CARTAO_PADRAO } from '../dominio/cartao.js';
 import { pendenciasPadrao } from '../dominio/pendencias.js';
 import { somarMeses } from '../utils/datas.js';
 
-export const VERSAO_ATUAL = 6;
+export const VERSAO_ATUAL = 8;
 export const ANOS_FERIADOS = [2026, 2027];
 
 export function contasPadrao() {
@@ -35,6 +36,9 @@ export function estadoInicial() {
     estimativas: estimativasPadrao(),
     dasPagos: {},
     dasTerceiros: {},
+    dasValores: {},
+    cartao: { ...CARTAO_PADRAO },
+    pessoas: [],
     pendencias: pendenciasPadrao(),
     caixa: { ...CAIXA_PADRAO },
     mei: { ...MEI_PADRAO },
@@ -96,6 +100,56 @@ const MIGRACOES = [
       pendencias: Array.isArray(dados.pendencias) ? dados.pendencias : pendenciasPadrao(),
     };
   },
+  // 6 → 7: fluxo de caixa pessoal. Lançamento ganha forma de pagamento e parcelas (compra no cartão com valor
+  // total); cartão de crédito (fechamento/vencimento); saldo com outra pessoa; valor do DAS por mês.
+  // Categorias novas (Carro, Viagem, Combustível…): as padrão antigas com o nome original passam para a nova
+  // equivalente (gastos, fixos, parcelados e estimativas vão junto; orçamentos se somam). Renomeadas ficam.
+  (dados) => {
+    // sem categorias gravadas, valiam as padrão da época
+    const antigas = Array.isArray(dados.categorias) ? dados.categorias
+      : [...Object.entries(CATEGORIAS_V6).map(([id, r]) => ({ id, nome: r.nome, orcamentoCentavos: null })),
+        { id: 'outros', nome: 'Outros', orcamentoCentavos: null }];
+    const mapa = {};
+    let categorias;
+    {
+      for (const c of antigas) {
+        const regra = CATEGORIAS_V6[c.id];
+        if (regra && c.nome === regra.nome) mapa[c.id] = regra.para;
+      }
+      const ficam = antigas.filter((c) => !(c.id in mapa) || mapa[c.id] === c.id);
+      const novas = CATEGORIAS_PADRAO.map((p) => {
+        const existente = ficam.find((c) => c.id === p.id);
+        const origem = antigas.filter((c) => mapa[c.id] === p.id);
+        const orcamentos = origem.map((c) => c.orcamentoCentavos).filter((v) => Number.isInteger(v));
+        const orcamentoCentavos = orcamentos.length ? orcamentos.reduce((a, b) => a + b, 0) : (existente?.orcamentoCentavos ?? null);
+        return { ...(existente || {}), id: p.id, nome: existente && !(existente.id in mapa) ? existente.nome : p.nome, orcamentoCentavos };
+      });
+      const extras = ficam.filter((c) => !CATEGORIAS_PADRAO.some((p) => p.id === c.id));
+      categorias = [...novas.filter((c) => c.id !== 'outros'), ...extras, novas.find((c) => c.id === 'outros')];
+    }
+    const mover = (x) => (x && mapa[x.categoriaId] ? { ...x, categoriaId: mapa[x.categoriaId] } : x);
+    const estimativas = Array.isArray(dados.estimativas)
+      ? dados.estimativas.map((e) => (e.id === 'e-gasolina' && e.categoriaId === 'transporte' ? { ...e, categoriaId: 'combustivel' } : mover(e)))
+      : dados.estimativas;
+    return {
+      ...dados, versao: 7,
+      ...(categorias ? { categorias } : {}),
+      lancamentos: (Array.isArray(dados.lancamentos) ? dados.lancamentos : [])
+        .map((l) => ({ forma: null, parcelas: 1, ...mover(l) })),
+      recorrencias: Array.isArray(dados.recorrencias) ? dados.recorrencias.map(mover) : dados.recorrencias,
+      parcelamentos: Array.isArray(dados.parcelamentos) ? dados.parcelamentos.map(mover) : dados.parcelamentos,
+      estimativas,
+      dasValores: ehObjeto(dados.dasValores) ? dados.dasValores : {},
+      cartao: { ...CARTAO_PADRAO, ...(ehObjeto(dados.cartao) ? dados.cartao : {}) },
+      pessoas: Array.isArray(dados.pessoas) ? dados.pessoas : [],
+    };
+  },
+  // 7 → 8: situação do lançamento (`status`: null = pela data, 'pago' ou 'pendente' = a confirmar) e opção de
+  // deixar os "a confirmar" fora do saldo (`caixa.incluirPendentes`, padrão: entram).
+  (dados) => ({
+    ...dados, versao: 8,
+    lancamentos: (Array.isArray(dados.lancamentos) ? dados.lancamentos : []).map((l) => ({ status: null, ...l })),
+  }),
 ];
 
 /** Descrição padrão da NF até a v5 (trocada pela da OC se o usuário não tiver mudado). */
@@ -108,10 +162,10 @@ const ehObjeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
 function completar(dados) {
   const base = estadoInicial();
   const d = { ...base, ...dados };
-  for (const chave of ['perfil', 'contrato', 'caixa', 'mei', 'meta']) {
+  for (const chave of ['perfil', 'contrato', 'caixa', 'mei', 'meta', 'cartao']) {
     d[chave] = { ...base[chave], ...(ehObjeto(dados[chave]) ? dados[chave] : {}) };
   }
-  for (const chave of ['marcas', 'medicoes', 'dasPagos', 'dasTerceiros']) {
+  for (const chave of ['marcas', 'medicoes', 'dasPagos', 'dasTerceiros', 'dasValores']) {
     if (!ehObjeto(d[chave])) d[chave] = {};
   }
   if (!Array.isArray(d.feriados)) d.feriados = base.feriados;
@@ -120,6 +174,8 @@ function completar(dados) {
   if (!Array.isArray(d.categorias) || !d.categorias.length) d.categorias = base.categorias;
   if (!Array.isArray(d.lancamentos)) d.lancamentos = [];
   if (!Array.isArray(d.parcelamentos)) d.parcelamentos = [];
+  if (!Array.isArray(d.pessoas)) d.pessoas = [];
+  d.pessoas = d.pessoas.map((p) => ({ ...p, movimentos: Array.isArray(p.movimentos) ? p.movimentos : [] }));
   if (!Array.isArray(d.estimativas)) d.estimativas = base.estimativas;
   if (!Array.isArray(d.pendencias)) d.pendencias = base.pendencias;
   if (!Array.isArray(d.contrato.itensOC)) d.contrato.itensOC = [];

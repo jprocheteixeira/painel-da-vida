@@ -73,7 +73,8 @@ test('migração v3 → v4 cria a categoria de impostos antes de Outros', () => 
   const v3 = { versao: 3, categorias: [{ id: 'mercado', nome: 'Mercado' }, { id: 'outros', nome: 'Outros' }] };
   const d = migrar(v3);
   assert.equal(d.versao, VERSAO_ATUAL);
-  assert.deepEqual(d.categorias.map((c) => c.id), ['mercado', 'impostos', 'outros']);
+  // na v7 'mercado' (nome padrão) vira 'alimentacao' e entram as categorias novas
+  assert.deepEqual(d.categorias.map((c) => c.id), ['carro', 'viagem', 'combustivel', 'alimentacao', 'familia', 'impostos', 'estudos', 'outros']);
   assert.deepEqual(d.dasPagos, {});
 });
 

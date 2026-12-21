@@ -2,7 +2,7 @@
 
 import { carregar, salvar, lerTema, salvarTema, lerOcultar, salvarOcultar } from '../storage/repositorio.js';
 import { ocultarValores } from '../utils/dinheiro.js';
-import { gerarBackup, lerBackup, nomeArquivoBackup } from '../storage/backup.js';
+import { gerarBackup, lerArquivo, mesclarPacote, nomeArquivoBackup } from '../storage/backup.js';
 import { estadoInicial } from '../storage/migracoes.js';
 import { estadoDeExemplo } from '../storage/exemplo.js';
 import { hojeISO } from '../utils/datas.js';
@@ -70,8 +70,14 @@ function exportar() {
 
 export async function importarArquivo(arquivo) {
   try {
-    const novo = lerBackup(await arquivo.text());
-    ctx.substituirEstado(novo, 'Backup importado.');
+    const lido = lerArquivo(await arquivo.text());
+    if (lido.tipo === 'mesclar') {
+      const desc = lido.pacote.descricao ? `\n\n${lido.pacote.descricao}` : '';
+      if (!confirm(`Este arquivo ACRESCENTA lançamentos e ajustes aos seus dados (não apaga contrato, OC nem dias marcados).${desc}\n\nContinuar?`)) return;
+      ctx.substituirEstado(mesclarPacote(estado, lido.pacote), 'Lançamentos importados.');
+      return;
+    }
+    ctx.substituirEstado(lido.estado, 'Backup importado.');
   } catch (erro) {
     avisar(erro.message, true);
   }

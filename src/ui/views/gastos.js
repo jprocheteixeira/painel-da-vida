@@ -1,13 +1,18 @@
 // Gastos: lançamento rápido, resumo por categoria, lançamentos do mês, fixos, parcelados e categorias.
 
 import {
-  ehMesISO, mesDe, somarMeses, nomeMes, rotuloCompetencia, formatarData, formatarDataCurta, nomeSemana, ehDataISO,
+  ehMesISO, mesDe, somarMeses, nomeMes, rotuloCompetencia, formatarData, ehDataISO,
 } from '../../utils/datas.js';
 import { formatarReais, lerReais, centavosParaCampo } from '../../utils/dinheiro.js';
 import {
   resumoDoMes, ocorrenciasParcelamento, parcelasPagas, novoId, CATEGORIA_RESERVA,
-  totalEstimativa, estimativasPadrao, SUGESTOES_ESTIMATIVA,
+  totalEstimativa, estimativasPadrao, SUGESTOES_ESTIMATIVA, totaisPorCategoria,
 } from '../../dominio/gastos.js';
+import {
+  FORMAS, ehParcelavel, parcelasDoLancamento, faturaDaCompra, statusDoLancamento, ROTULO_STATUS,
+} from '../../dominio/cartao.js';
+import { fimDoDiario } from '../../dominio/caixa.js';
+import { intervaloMeses } from '../../utils/datas.js';
 import { html, icone } from '../util.js';
 import { faixaExemplo } from './pj.js';
 
@@ -70,9 +75,10 @@ export function render(ctx) {
     </section>
 
     <div class="grade grade-2">
-      ${html.cru(cartaoEstimativa(estado, r))}
+      ${html.cru(cartaoLancamentos(estado, r, mes, hoje))}
       ${html.cru(cartaoCategorias(r))}
-      ${html.cru(cartaoLancamentos(estado, r, mes))}
+      ${html.cru(cartaoPeriodo(estado, hoje, mes))}
+      ${html.cru(cartaoEstimativa(estado, r))}
       ${html.cru(cartaoFixos(estado))}
       ${html.cru(cartaoParcelados(estado, hoje))}
       ${html.cru(cartaoEditarCategorias(estado))}
@@ -84,28 +90,61 @@ function opcoesCategoria(estado, selecionada) {
     `<option value="${c.id}" ${c.id === selecionada ? 'selected' : ''}>${c.nome.replace(/</g, '&lt;')}</option>`).join('');
 }
 
-// ---------- lançamento rápido ----------
+// ---------- lançamento rápido (e edição) ----------
 
-let ultimaCategoria = 'mercado';
+let ultimaCategoria = 'alimentacao';
+let ultimaForma = 'pix';
+let editandoId = null; // id do lançamento em edição no formulário
+
+function opcoesForma(estado, atual) {
+  const base = Object.entries(FORMAS).filter(([id]) => id !== 'pessoa')
+    .map(([id, nome]) => `<option value="${id}" ${id === atual ? 'selected' : ''}>${nome}</option>`);
+  const pessoas = estado.pessoas.map((p) => {
+    const v = `pessoa:${p.id}`;
+    return `<option value="${v}" ${v === atual ? 'selected' : ''}>Cartão: ${p.nome.replace(/</g, '&lt;')} (usa o crédito com ela)</option>`;
+  });
+  return [...base, ...pessoas].join('');
+}
+
+const valorForma = (l) => (l.forma === 'pessoa' ? `pessoa:${l.pessoaId}` : l.forma || 'pix');
 
 function cartaoLancar(estado, hoje, mes) {
-  const data = mes === mesDe(hoje) ? hoje : `${mes}-01`;
-  const cat = estado.categorias.some((c) => c.id === ultimaCategoria) ? ultimaCategoria : estado.categorias[0]?.id;
+  const editando = editandoId ? estado.lancamentos.find((l) => l.id === editandoId) : null;
+  if (editandoId && !editando) editandoId = null;
+  const data = editando?.data || (mes === mesDe(hoje) ? hoje : `${mes}-01`);
+  const catPadrao = estado.categorias.some((c) => c.id === ultimaCategoria) ? ultimaCategoria : estado.categorias[0]?.id;
+  const cat = editando?.categoriaId || catPadrao;
+  const forma = editando ? valorForma(editando) : ultimaForma;
   const chips = estado.categorias.map((c) => html`<label class="chip-check">
     <input type="radio" name="categoria" value="${c.id}" ${html.cru(c.id === cat ? 'checked' : '')}>
     <span>${c.nome}</span></label>`);
   return html`
-    <section class="cartao cartao-lancar" aria-labelledby="t-lancar">
-      <h2 id="t-lancar">Lançar gasto <span class="subtitulo">atalho: tecla <kbd>N</kbd></span></h2>
+    <section class="cartao cartao-lancar ${editando ? 'cartao-editando' : ''}" aria-labelledby="t-lancar" id="cartao-lancar">
+      <h2 id="t-lancar">${html.cru(editando ? 'Editar lançamento' : 'Lançar gasto <span class="subtitulo">atalho: tecla <kbd>N</kbd></span>')}</h2>
       <form data-ao-enviar="lancar" class="form-lancar" autocomplete="off">
-        <div class="lancar-linha">
-          <label class="campo campo-valor"><span>Valor (R$)</span>
-            <input type="text" id="gasto-valor" name="valor" inputmode="decimal" placeholder="0,00" required></label>
+        <div class="lancar-linha lancar-linha-2">
+          <label class="campo campo-nota"><span>Descrição</span><input type="text" name="nota" value="${editando?.nota || ''}" placeholder="Ex.: pneus, mercado do mês"></label>
+          <label class="campo campo-valor"><span>Valor total (R$)</span>
+            <input type="text" id="gasto-valor" name="valor" inputmode="decimal" placeholder="0,00" required value="${editando ? centavosParaCampo(editando.valorCentavos) : ''}"></label>
           <label class="campo"><span>Data</span><input type="date" name="data" value="${data}" required></label>
-          <label class="campo campo-nota"><span>Nota (opcional)</span><input type="text" name="nota" placeholder="Ex.: feira do sábado"></label>
-          <button class="btn btn-primario" type="submit">${html.cru(icone('mais'))} Lançar</button>
+          <label class="campo"><span>Forma de pagamento</span><select name="forma">${html.cru(opcoesForma(estado, forma))}</select></label>
+          <label class="campo"><span>Parcelas</span><input type="number" name="parcelas" min="1" max="48" value="${editando?.parcelas || 1}">
+            <small>Cartão: nº de vezes</small></label>
+          <label class="campo"><span>1ª fatura (opcional)</span><input type="month" name="primeiraFatura" value="${editando?.primeiraFatura || ''}">
+            <small>Em branco: pelo fechamento</small></label>
+          <label class="campo"><span>Situação</span><select name="status">
+            <option value="" ${html.cru(!editando?.status ? 'selected' : '')}>Pela data (pago quando o dinheiro sair)</option>
+            <option value="pago" ${html.cru(editando?.status === 'pago' ? 'selected' : '')}>Já pago</option>
+            <option value="pendente" ${html.cru(editando?.status === 'pendente' ? 'selected' : '')}>A confirmar (pode não acontecer)</option>
+          </select></label>
         </div>
         <fieldset class="chips-categoria"><legend class="visualmente-oculto">Categoria</legend>${html.cru(chips)}</fieldset>
+        <div class="linha-acoes">
+          <button class="btn btn-primario" type="submit">${html.cru(icone(editando ? 'check' : 'mais'))} ${editando ? 'Salvar alteração' : 'Lançar'}</button>
+          ${html.cru(editando ? '<button class="btn" type="button" data-acao="cancelarEdicao">Cancelar</button>' : '')}
+        </div>
+        <small class="subtitulo">Data no futuro = previsto (entra na projeção do caixa). Cartão de crédito: as parcelas saem no
+          vencimento de cada fatura. Cartão de outra pessoa: não sai do seu caixa, consome o saldo com ela (Caixa → Saldo com a família).</small>
       </form>
     </section>`;
 }
@@ -195,31 +234,103 @@ function cartaoCategorias(r) {
     </section>`;
 }
 
-// ---------- lista ----------
+// ---------- lista (tabela) ----------
 
-const ROTULO_ORIGEM = { fixo: 'fixo', parcela: 'parcela', das: 'imposto' };
+const curta = (iso) => formatarData(iso).slice(0, 5);
 
-function cartaoLancamentos(estado, r, mes) {
-  const porDia = {};
-  for (const i of r.itens) (porDia[i.data] ||= []).push(i);
-  const blocos = Object.keys(porDia).sort().reverse().map((d) => html`
-    <li class="dia-gastos">
-      <p class="dia-gastos-titulo">${nomeSemana(d, true)}, ${formatarDataCurta(d)}</p>
-      <ul>${html.cru(porDia[d].map((i) => html`<li class="gasto">
-        <span class="gasto-desc">${i.descricao || nomeCategoria(estado, i.categoriaId)}
-          <small>${nomeCategoria(estado, i.categoriaId)}${html.cru(ROTULO_ORIGEM[i.origem] ? ` · <span class="etiqueta">${ROTULO_ORIGEM[i.origem]}</span>` : '')}</small></span>
-        <span class="num">${formatarReais(i.valorCentavos)}</span>
-        ${html.cru(i.origem === 'manual'
-          ? html`<button type="button" class="btn btn-icone btn-fantasma btn-pequeno" data-acao="apagarLancamento" data-id="${i.refId}" aria-label="Apagar gasto de ${formatarReais(i.valorCentavos)} em ${formatarData(i.data)}">${html.cru(icone('lixo'))}</button>`
-          : i.origem === 'das' && estado.dasPagos?.[i.refId]
-            ? html`<button type="button" class="btn btn-icone btn-fantasma btn-pequeno" data-acao="desfazerDas" data-competencia="${i.refId}" aria-label="Desfazer pagamento do DAS" title="Pago em ${formatarData(estado.dasPagos[i.refId])} · desfazer">${html.cru(icone('desfazer'))}</button>`
-            : '<span class="gasto-auto" title="Gerado automaticamente; edite no cartão de fixos ou parcelados">auto</span>')}
-      </li>`))}</ul>
-    </li>`);
+function colunasPagamento(estado, i, hoje) {
+  const l = i.lancamento;
+  if (i.origem === 'manual') {
+    const forma = l.forma === 'pessoa'
+      ? `Cartão: ${estado.pessoas.find((p) => p.id === l.pessoaId)?.nome || 'outra pessoa'}`
+      : FORMAS[l.forma] || '—';
+    const status = statusDoLancamento(l, hoje, estado.cartao);
+    if (!ehParcelavel(l.forma)) return { forma, parcelas: 'à vista', vencimento: curta(l.data), status };
+    const ps = parcelasDoLancamento(l, estado.cartao);
+    const parcelas = ps.length > 1 ? `${ps.length}× ${formatarReais(ps.at(-1).valorCentavos)}` : 'à vista';
+    if (l.forma === 'pessoa') return { forma, parcelas, vencimento: 'crédito com ela', status };
+    return { forma, parcelas, vencimento: ps.map((p) => curta(p.data)).join(', '), status };
+  }
+  const porData = i.data <= hoje ? 'pago' : 'previsto';
+  if (i.origem === 'das') {
+    const pago = estado.dasPagos?.[i.refId];
+    return { forma: 'Guia DAS', parcelas: 'à vista', vencimento: curta(i.data), status: pago ? 'pago' : i.data < hoje ? 'atrasado' : 'previsto' };
+  }
+  if (i.origem === 'parcela') return { forma: '—', parcelas: i.descricao.match(/\((\d+\/\d+)\)$/)?.[1] || '', vencimento: curta(i.data), status: porData };
+  return { forma: '—', parcelas: 'todo mês', vencimento: curta(i.data), status: porData };
+}
+
+function cartaoLancamentos(estado, r, mes, hoje) {
+  const itens = [...r.itens].sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id));
+  const linhas = itens.map((i) => {
+    const c = colunasPagamento(estado, i, hoje);
+    const futuro = c.status !== 'pago';
+    const acoes = i.origem === 'manual'
+      ? html`<button type="button" class="btn btn-icone btn-fantasma btn-pequeno" data-acao="editarLancamento" data-id="${i.refId}" aria-label="Editar">✎</button>
+        <button type="button" class="btn btn-icone btn-fantasma btn-pequeno" data-acao="apagarLancamento" data-id="${i.refId}" aria-label="Apagar gasto de ${formatarReais(i.valorCentavos)} em ${formatarData(i.data)}">${html.cru(icone('lixo'))}</button>`
+      : i.origem === 'das' && estado.dasPagos?.[i.refId]
+        ? html`<button type="button" class="btn btn-icone btn-fantasma btn-pequeno" data-acao="desfazerDas" data-competencia="${i.refId}" aria-label="Desfazer pagamento do DAS" title="Pago em ${formatarData(estado.dasPagos[i.refId])} · desfazer">${html.cru(icone('desfazer'))}</button>`
+        : i.origem === 'das'
+          ? html`<a class="btn btn-pequeno" href="#/caixa" title="Marque como pago ou mude o valor em Caixa → DAS">DAS</a>`
+          : '<span class="gasto-auto" title="Gerado automaticamente; edite no cartão de fixos ou parcelados">auto</span>';
+    return html`<tr class="${futuro ? 'linha-prevista' : ''}">
+      <td class="num">${curta(i.data)}</td>
+      <td>${i.descricao || nomeCategoria(estado, i.categoriaId)}</td>
+      <td>${nomeCategoria(estado, i.categoriaId)}</td>
+      <td class="dir num">${formatarReais(i.valorCentavos)}</td>
+      <td>${c.forma}</td>
+      <td class="num">${c.parcelas}</td>
+      <td class="num">${c.vencimento}</td>
+      <td><span class="etiqueta etiqueta-${c.status}">${c.status === 'atrasado' ? 'Não pago' : ROTULO_STATUS[c.status]}</span></td>
+      <td><div class="celula-acoes">${html.cru(acoes)}</div></td>
+    </tr>`;
+  });
   return html`
-    <section class="cartao" aria-labelledby="t-lanc">
-      <h2 id="t-lanc">Lançamentos de ${nomeMes(mes).split(' de ')[0]} <span class="subtitulo num">${r.itens.length}</span></h2>
-      ${html.cru(blocos.length ? `<ul class="lista-dias-gastos">${blocos.join('')}</ul>` : '<p class="vazio">Nada lançado.</p>')}
+    <section class="cartao cartao-largo" aria-labelledby="t-lanc">
+      <h2 id="t-lanc">Lançamentos de ${nomeMes(mes).split(' de ')[0]} <span class="subtitulo num">${r.itens.length} · ${formatarReais(r.total)}</span></h2>
+      ${html.cru(linhas.length ? html`<div class="tabela-rolagem"><table class="tabela tabela-lancamentos">
+        <thead><tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Categoria</th><th scope="col" class="dir">Valor</th>
+          <th scope="col">Forma</th><th scope="col">Parcelas</th><th scope="col">Dinheiro sai em</th><th scope="col">Situação</th><th scope="col"><span class="visualmente-oculto">Ações</span></th></tr></thead>
+        <tbody>${html.cru(linhas)}</tbody></table></div>
+        <p class="subtitulo">Compra parcelada conta inteira no mês da compra (para saber quanto você gastou); as parcelas aparecem na
+          fatura e no saldo dia a dia, em Caixa. ✎ edita.</p>` : '<p class="vazio">Nada lançado.</p>')}
+    </section>`;
+}
+
+// ---------- por categoria: período e ano ----------
+
+function cartaoPeriodo(estado, hoje, mes) {
+  const inicio = mesDe(estado.caixa.saldoEm || hoje);
+  const fim = mesDe(fimDoDiario(estado, hoje));
+  const meses = intervaloMeses(inicio < mes ? inicio : mes, fim > mes ? fim : mes);
+  const t = totaisPorCategoria(estado, meses);
+  const ano = mes.slice(0, 4);
+  const tAno = totaisPorCategoria(estado, intervaloMeses(`${ano}-01`, `${ano}-12`));
+  const anoDe = (id) => tAno.categorias.find((c) => c.id === id)?.total || 0;
+  const max = Math.max(1, ...t.categorias.map((c) => c.total));
+  const barras = t.categorias.map((c) => html`<li class="barra-cat">
+    <div class="barra-cat-topo"><span class="barra-cat-nome">${c.nome}</span><span class="num barra-cat-valor">${formatarReais(c.total)}</span></div>
+    <div class="barra-trilho" data-dica="${c.nome}: ${formatarReais(c.total)} de ${nomeMes(meses[0], true)} a ${nomeMes(meses.at(-1), true)} (${Math.round((c.total / (t.total || 1)) * 100)}%)">
+      <div class="barra-preenchida" style="width:${((c.total / max) * 100).toFixed(1)}%"></div></div>
+  </li>`);
+  const mc = (m) => nomeMes(m, true);
+  return html`
+    <section class="cartao cartao-largo" aria-labelledby="t-periodo">
+      <h2 id="t-periodo">Por categoria · ${mc(meses[0])} a ${mc(meses.at(-1))}</h2>
+      ${html.cru(t.categorias.length ? html`
+        <p class="subtitulo">Gastei ${t.categorias.slice(0, 3).map((c) => `${formatarReais(c.total)} com ${c.nome.toLowerCase()}`).join(', ')} no período.</p>
+        <ul class="barras-cat">${html.cru(barras)}</ul>
+        <div class="tabela-rolagem"><table class="tabela tabela-categorias">
+          <thead><tr><th scope="col">Categoria</th>${html.cru(meses.map((m) => `<th scope="col" class="dir">${mc(m)}</th>`))}
+            <th scope="col" class="dir">Período</th><th scope="col" class="dir">Ano ${ano}</th></tr></thead>
+          <tbody>${html.cru(t.categorias.map((c) => html`<tr><th scope="row">${c.nome}</th>
+            ${html.cru(meses.map((m) => `<td class="dir num">${c.porMes[m] ? formatarReais(c.porMes[m]) : '—'}</td>`))}
+            <td class="dir num"><strong>${formatarReais(c.total)}</strong></td><td class="dir num">${formatarReais(anoDe(c.id))}</td></tr>`))}</tbody>
+          <tfoot><tr><th scope="row">Total</th>${html.cru(meses.map((m) => `<td class="dir num"><strong>${formatarReais(t.totalPorMes[m])}</strong></td>`))}
+            <td class="dir num"><strong>${formatarReais(t.total)}</strong></td><td class="dir num"><strong>${formatarReais(tAno.total)}</strong></td></tr></tfoot>
+        </table></div>
+        <p class="subtitulo">Inclui o previsto (datas futuras). Dinheiro dado à família não é gasto e fica fora; o que ela pagou para você entra na categoria da compra.</p>`
+        : '<p class="vazio">Nenhum gasto no período.</p>')}
     </section>`;
 }
 
@@ -239,7 +350,7 @@ function cartaoFixos(estado) {
         <label class="campo"><span>Descrição</span><input type="text" name="descricao" required placeholder="Ex.: Aluguel"></label>
         <label class="campo"><span>Valor (R$)</span><input type="text" name="valor" inputmode="decimal" required placeholder="0,00"></label>
         <label class="campo"><span>Dia</span><input type="number" name="dia" min="1" max="31" value="10" required></label>
-        <label class="campo"><span>Categoria</span><select name="categoria">${html.cru(opcoesCategoria(estado, 'contas'))}</select></label>
+        <label class="campo"><span>Categoria</span><select name="categoria">${html.cru(opcoesCategoria(estado, 'familia'))}</select></label>
         <label class="campo"><span>Até (opcional)</span><input type="date" name="fim"></label>
         <button class="btn btn-primario" type="submit">${html.cru(icone('mais'))} Adicionar</button>
       </form>
@@ -261,8 +372,9 @@ function cartaoParcelados(estado, hoje) {
   });
   return html`
     <section class="cartao" aria-labelledby="t-parc">
-      <h2 id="t-parc">Parcelados</h2>
-      ${html.cru(itens.length ? `<ul class="lista-fixos">${itens.join('')}</ul>` : '<p class="vazio">Compras parceladas geram as parcelas futuras sozinhas.</p>')}
+      <h2 id="t-parc">Outros parcelados <span class="subtitulo">carnê, boleto</span></h2>
+      <p class="subtitulo">Compra no cartão de crédito: lance em “Lançar gasto” com a forma “Cartão de crédito” (valor total e parcelas), para aparecer na fatura.</p>
+      ${html.cru(itens.length ? `<ul class="lista-fixos">${itens.join('')}</ul>` : '<p class="vazio">Parcelas fora do cartão (carnê, boleto) geram as futuras sozinhas.</p>')}
       <form class="form-fixo" data-ao-enviar="adicionarParcelado">
         <label class="campo"><span>Descrição</span><input type="text" name="descricao" required placeholder="Ex.: Notebook"></label>
         <label class="campo"><span>Valor da parcela (R$)</span><input type="text" name="valor" inputmode="decimal" required placeholder="0,00"></label>
@@ -315,17 +427,45 @@ export const acoes = {
     if (valor == null) { f.valor.focus(); return; }
     if (!ehDataISO(f.data.value)) { ctx.avisar('Data inválida.', true); return; }
     const categoriaId = form.querySelector('input[name="categoria"]:checked')?.value || CATEGORIA_RESERVA;
+    const [forma, pessoaId = null] = f.forma.value.split(':');
+    const parcelas = ehParcelavel(forma) ? Math.min(48, Math.max(1, Math.trunc(Number(f.parcelas.value)) || 1)) : 1;
+    const primeiraFatura = ehParcelavel(forma) && ehMesISO(f.primeiraFatura.value) ? f.primeiraFatura.value : null;
     ultimaCategoria = categoriaId;
+    ultimaForma = f.forma.value;
+    const status = ['pago', 'pendente'].includes(f.status.value) ? f.status.value : null;
+    const dados = { data: f.data.value, valorCentavos: valor, categoriaId, nota: f.nota.value.trim(), forma, parcelas, primeiraFatura, pessoaId, status };
+    const id = editandoId;
+    editandoId = null;
+    const fatura = forma === 'cartao' ? ` · 1ª parcela na fatura de ${nomeMes(primeiraFatura || faturaDaCompra(dados.data, ctx.estado.cartao), true)}` : '';
     ctx.atualizar((e) => {
-      e.lancamentos.push({ id: novoId('g'), data: f.data.value, valorCentavos: valor, categoriaId, nota: f.nota.value.trim() });
-    }, { aviso: `${formatarReais(valor)} em ${nomeCategoria(ctx.estado, categoriaId)} lançado.` });
-    document.getElementById('gasto-valor')?.focus();
+      const i = id ? e.lancamentos.findIndex((x) => x.id === id) : -1;
+      if (i >= 0) e.lancamentos[i] = { ...e.lancamentos[i], ...dados };
+      else e.lancamentos.push({ id: novoId('g'), ...dados });
+    }, { aviso: `${id ? 'Alterado' : 'Lançado'}: ${formatarReais(valor)} em ${nomeCategoria(ctx.estado, categoriaId)}${parcelas > 1 ? ` (${parcelas}×)` : ''}${fatura}.` });
+    if (!id) document.getElementById('gasto-valor')?.focus();
+  },
+
+  editarLancamento(el, ev, ctx) {
+    const l = ctx.estado.lancamentos.find((x) => x.id === el.dataset.id);
+    if (!l) return;
+    editandoId = l.id;
+    if (mesDe(l.data) !== mesSelecionado(ctx)) { ctx.ir(`#/gastos/${mesDe(l.data)}`); } else ctx.atualizar(() => {}, {});
+    setTimeout(() => {
+      document.getElementById('cartao-lancar')?.scrollIntoView({ block: 'start' });
+      document.getElementById('gasto-valor')?.focus({ preventScroll: true });
+    }, 0);
+  },
+
+  cancelarEdicao(el, ev, ctx) {
+    editandoId = null;
+    ctx.atualizar(() => {}, {});
   },
 
   apagarLancamento(el, ev, ctx) {
     const id = el.dataset.id;
     const l = ctx.estado.lancamentos.find((x) => x.id === id);
     if (!l || !confirm(`Apagar o gasto de ${formatarReais(l.valorCentavos)} (${formatarData(l.data)})?`)) return;
+    if (editandoId === id) editandoId = null;
     ctx.atualizar((e) => { e.lancamentos = e.lancamentos.filter((x) => x.id !== id); }, { aviso: 'Gasto apagado.' });
   },
 

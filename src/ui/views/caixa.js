@@ -3,7 +3,7 @@
 import { formatarData, nomeMes, rotuloCompetencia, ehMesISO, ehDataISO, mesDe } from '../../utils/datas.js';
 import { formatarReais, lerReais, centavosParaCampo } from '../../utils/dinheiro.js';
 import {
-  projecao, saldoAtual, competenciaVsCaixa, gradeSimulador, saldoNoFimDe, recebimentos,
+  projecao, competenciaVsCaixa, gradeSimulador, saldoNoFimDe, recebimentos, fluxoDiario,
 } from '../../dominio/caixa.js';
 import { BASES_PRAZO, BASES_PRAZO_FRASE } from '../../dominio/oc.js';
 import { totalEstimativa } from '../../dominio/gastos.js';
@@ -11,6 +11,9 @@ import { situacaoDas } from '../../dominio/mei.js';
 import { html, icone } from '../util.js';
 import { barrasAgrupadas, linhaSaldo } from '../graficos.js';
 import { faixaExemplo } from './pj.js';
+import {
+  resumoKpis, cartaoDiario, cartaoFaturas, cartaoPessoas, camposFluxo, acoesFluxo, cartaoEntradasSaidas,
+} from './fluxo.js';
 
 export function titulo() {
   return 'Caixa';
@@ -28,10 +31,8 @@ export function render(ctx) {
   const reserva = estado.caixa.reservaMinimaCentavos;
   const virada = mesVirada(hoje, estado.caixa.horizonte);
   const menor = proj.reduce((a, b) => (b.saldoFinal < a.saldoFinal ? b : a), proj[0]);
-  const abaixo = proj.filter((p) => p.abaixoDaReserva);
-  const hojeSaldo = saldoAtual(estado, hoje);
-  // sem saldo informado, a projeção parte de R$ 0: não pinta de bom/ruim para não dar falso alarme
-  const tom = (v) => (!estado.caixa.saldoEm ? '' : v < reserva ? 'kpi-ruim' : 'kpi-bom');
+  const diario = fluxoDiario(estado, hoje);
+  const abaixo = diario.dias.filter((d) => d.saldo < reserva);
 
   return html`
     <div class="cabecalho-pagina"><div><h1>Fluxo de caixa</h1>
@@ -40,40 +41,26 @@ export function render(ctx) {
     ${html.cru(!estado.caixa.saldoEm ? html`<div class="faixa faixa-info">${html.cru(icone('info'))}
       <div><strong>Informe quanto você tem hoje</strong>Preencha o saldo das contas abaixo para a projeção partir do valor real. Por enquanto ela parte de R$ 0,00.</div></div>` : '')}
     ${html.cru(abaixo.length && estado.caixa.saldoEm ? html`<div class="faixa faixa-alerta" role="alert">${html.cru(icone('alerta'))}
-      <div><strong>Saldo abaixo da reserva mínima (${formatarReais(reserva)})</strong>
-      Em ${abaixo.map((p) => nomeMes(p.mes, true)).join(', ')}. O motivo mais comum: cada item da OC só é pago cerca de 30 dias depois da nota (emitida de 15 a 20).</div></div>` : '')}
+      <div><strong>Saldo abaixo da reserva mínima (${formatarReais(reserva)}) em ${abaixo.length} ${abaixo.length === 1 ? 'dia' : 'dias'}</strong>
+      De ${formatarData(abaixo[0].data)} a ${formatarData(abaixo.at(-1).data)}; o mais baixo é ${formatarReais(diario.menor.saldo)} em ${formatarData(diario.menor.data)}.
+      ${diario.menor.saldo < 0 ? 'O saldo fica NEGATIVO: adie um gasto ou antecipe uma entrada.' : 'Veja a folga antes de cada recebimento em “Saldo dia a dia”.'}</div></div>` : '')}
     ${html.cru(foraDoHorizonte(estado, hoje))}
 
-    <section class="bento" aria-label="Resumo do caixa">
-      <article class="kpi kpi-destaque">
-        <p class="kpi-rotulo">Saldo na virada do ano</p>
-        <p class="kpi-valor">${formatarReais(saldoNoFimDe(proj, virada) ?? 0)}</p>
-        <p class="kpi-detalhe">projetado para o fim de ${nomeMes(virada)}</p>
-      </article>
-      <article class="kpi ${estado.caixa.saldoEm ? tom(hojeSaldo) : ''}">
-        <p class="kpi-rotulo">Saldo hoje</p>
-        <p class="kpi-valor">${formatarReais(hojeSaldo)}</p>
-        <p class="kpi-detalhe">${estado.caixa.saldoEm ? `informado em ${formatarData(estado.caixa.saldoEm)}` : 'não informado'}</p>
-      </article>
-      <article class="kpi ${menor ? tom(menor.saldoFinal) : ''}">
-        <p class="kpi-rotulo">Menor saldo previsto</p>
-        <p class="kpi-valor">${formatarReais(menor?.saldoFinal ?? 0)}</p>
-        <p class="kpi-detalhe">${menor ? `fim de ${nomeMes(menor.mes)}` : ''}</p>
-      </article>
-      <article class="kpi ${proj.length ? tom(proj.at(-1).saldoFinal) : ''}">
-        <p class="kpi-rotulo">Fim da projeção</p>
-        <p class="kpi-valor">${formatarReais(proj.at(-1)?.saldoFinal ?? 0)}</p>
-        <p class="kpi-detalhe">${nomeMes(estado.caixa.horizonte)}</p>
-      </article>
-    </section>
+    ${html.cru(resumoKpis(estado, hoje))}
 
     <div class="grade grade-2">
-      ${html.cru(cartaoCompetenciaCaixa(estado, hoje))}
-      ${html.cru(cartaoProjecao(estado, proj, reserva))}
-      ${html.cru(cartaoSimulador(estado, hoje, virada))}
-      ${html.cru(cartaoContas(estado))}
+      ${html.cru(cartaoDiario(estado, hoje))}
+      ${html.cru(cartaoEntradasSaidas(estado, hoje))}
+      ${html.cru(cartaoFaturas(estado, hoje))}
+      ${html.cru(cartaoPessoas(estado, hoje))}
       ${html.cru(cartaoDas(estado, hoje))}
-    </div>`;
+      ${html.cru(cartaoContas(estado, hoje))}
+      ${html.cru(cartaoProjecao(estado, proj, reserva))}
+      ${html.cru(cartaoCompetenciaCaixa(estado, hoje))}
+      ${html.cru(cartaoSimulador(estado, hoje, virada))}
+    </div>
+    <p class="subtitulo" style="margin-top:8px">Saldo na virada do ano (fim de ${nomeMes(virada)}): <strong class="num">${formatarReais(saldoNoFimDe(proj, virada) ?? 0)}</strong>
+      · menor saldo no fim de um mês: <strong class="num">${formatarReais(menor?.saldoFinal ?? 0)}</strong>${menor ? ` (${nomeMes(menor.mes)})` : ''}.</p>`;
 }
 
 function foraDoHorizonte(estado, hoje) {
@@ -128,14 +115,17 @@ function tabelaRecebimentos(estado, hoje) {
   return html`
     <p class="rotulo" style="margin-top:12px">Recebimentos da OC</p>
     <div class="tabela-rolagem"><table class="tabela">
-      <thead><tr><th scope="col">Item</th><th scope="col" class="dir">Valor</th><th scope="col" class="dir">Previsto</th><th scope="col" class="dir">Intervalo</th></tr></thead>
+      <thead><tr><th scope="col">Item</th><th scope="col" class="dir">Valor</th><th scope="col" class="dir">Previsto</th><th scope="col" class="dir">Intervalo</th><th scope="col">Sua previsão</th></tr></thead>
       <tbody>${html.cru(recs.map((r) => html`<tr class="${r.perdida ? 'linha-atrasada' : ''}">
         <th scope="row">Item ${r.item}${html.cru(r.perdida ? `<br><small class="valor-ruim">${icone('alerta', 'ic ic-p')}perdeu a janela</small>` : '')}</th>
         <td class="dir num">${formatarReais(r.valorCentavos)}</td>
         <td class="dir num">${formatarData(r.data)}${r.real ? ' ✓' : ''}</td>
-        <td class="dir num">${r.real ? 'recebido' : r.maisCedo === r.maisTarde ? 'NF emitida' : `${formatarData(r.maisCedo).slice(0, 5)} a ${formatarData(r.maisTarde).slice(0, 5)}`}</td>
+        <td class="dir num">${r.real ? 'recebido' : r.informado ? 'sua previsão' : r.maisCedo === r.maisTarde ? 'NF emitida' : `${formatarData(r.maisCedo).slice(0, 5)} a ${formatarData(r.maisTarde).slice(0, 5)}`}</td>
+        <td>${html.cru(r.real ? '' : html`<label class="visualmente-oculto" for="prev-${r.competencia}">Data em que você espera receber o item ${r.item}</label>
+          <input type="date" id="prev-${r.competencia}" class="select-pequeno" value="${estado.medicoes[r.competencia]?.pagamentoInformado || ''}" data-ao-mudar="previsaoRecebimento" data-mes="${r.competencia}">`)}</td>
       </tr>`))}</tbody>
-    </table></div>`;
+    </table></div>
+    <p class="subtitulo">“Sua previsão”: a data em que você espera o dinheiro (ex.: o que Compras informou). Vale até você marcar o pagamento em Trabalho PJ; em branco, usa a conta do contrato.</p>`;
 }
 
 function cartaoProjecao(estado, proj, reserva) {
@@ -194,7 +184,7 @@ function cartaoSimulador(estado, hoje, virada) {
     </section>`;
 }
 
-function cartaoContas(estado) {
+function cartaoContas(estado, hoje) {
   const contas = estado.contas.map((c, i) => html`
     <div class="linha-conta">
       <label class="campo"><span class="visualmente-oculto">Nome da conta</span>
@@ -219,6 +209,7 @@ function cartaoContas(estado) {
         <label class="campo"><span>Projetar até</span>
           <input type="month" id="horizonte" value="${estado.caixa.horizonte}" data-ao-mudar="horizonte"></label>
       </div>
+      ${html.cru(camposFluxo(estado, hoje))}
     </section>`;
 }
 
@@ -233,7 +224,8 @@ function cartaoDas(estado, hoje) {
     .join('') + '<option value="__outro">Outra pessoa…</option>';
   const linhas = lista.map((d) => {
     const comp = `${d.competencia.slice(5)}/${d.competencia.slice(0, 4)}`;
-    const atrasado = !d.pagoEm && d.pagarAte < hoje;
+    const atrasado = !d.pagoEm && d.prazoFinal < hoje;
+    const naProrrogacao = !d.pagoEm && !atrasado && d.pagarAte < hoje;
     let situacao;
     if (d.pagoEm) {
       situacao = html`<span class="valor-bom">${html.cru(icone('check', 'ic ic-p'))}pago ${formatarData(d.pagoEm).slice(0, 5)}</span>
@@ -242,14 +234,17 @@ function cartaoDas(estado, hoje) {
       const pedir = d.pagoPor && !d.pedidoEm
         ? html`<button type="button" class="btn btn-pequeno" data-acao="pedirDas" data-competencia="${d.competencia}">Já pedi</button>` : '';
       const pedido = d.pagoPor && d.pedidoEm ? html`<small class="subtitulo">pedido ${formatarData(d.pedidoEm).slice(0, 5)}</small>` : '';
-      situacao = html`${html.cru(atrasado ? `<span class="valor-ruim">${icone('alerta', 'ic ic-p')}atrasado</span>` : '')}
+      situacao = html`${html.cru(atrasado ? `<span class="valor-ruim">${icone('alerta', 'ic ic-p')}atrasado</span>` : naProrrogacao ? `<span class="valor-ruim">pague até ${formatarData(d.prazoFinal).slice(0, 5)}</span>` : '')}
         ${html.cru(pedido)}${html.cru(pedir)}
         <button type="button" class="btn btn-pequeno" data-acao="pagarDas" data-competencia="${d.competencia}">Paguei</button>`;
     }
     return html`<tr class="${atrasado ? 'linha-atrasada' : ''}">
       <th scope="row">${comp}</th>
-      <td class="num">${formatarData(d.pagarAte).slice(0, 5)}${html.cru(d.pagarAte !== d.vencimento ? `<br><small class="subtitulo">vence ${formatarData(d.vencimento).slice(0, 5)}</small>` : '')}</td>
-      <td class="dir num">${formatarReais(d.valorCentavos)}</td>
+      <td class="num">${formatarData(d.pagarAte).slice(0, 5)}${html.cru(d.pagarAte !== d.vencimento ? `<br><small class="subtitulo">vence ${formatarData(d.vencimento).slice(0, 5)}${d.prazoFinal !== d.vencimento ? ` → ${formatarData(d.prazoFinal).slice(0, 5)}` : ''}</small>` : '')}</td>
+      <td class="dir"><label class="visualmente-oculto" for="das-valor-${d.competencia}">Valor do DAS ${comp}</label>
+        <input type="text" inputmode="decimal" class="campo-valor-das num ${d.valorAlterado ? 'alterado' : ''}" id="das-valor-${d.competencia}"
+          value="${centavosParaCampo(d.valorCentavos)}" data-ao-mudar="valorDas" data-competencia="${d.competencia}"
+          title="${d.valorAlterado ? 'Valor deste mês (diferente do padrão)' : 'Valor padrão; mude se a guia vier diferente (multa, juros, reajuste)'}"></td>
       <td><label class="visualmente-oculto" for="quem-${d.competencia}">Quem paga o DAS ${comp}</label>
         <select id="quem-${d.competencia}" class="select-pequeno" data-ao-mudar="quemPagaDas" data-competencia="${d.competencia}">${html.cru(opcoes(d.pagoPor))}</select></td>
       <td><div class="celula-acoes">${html.cru(situacao)}</div></td>
@@ -259,13 +254,14 @@ function cartaoDas(estado, hoje) {
   return html`
     <section class="cartao" aria-labelledby="t-das">
       <h2 id="t-das">DAS do MEI</h2>
-      <p class="subtitulo">Pague até a data indicada (último dia útil até o dia 20). Se outra pessoa der o dinheiro,
+      <p class="subtitulo">Pague até a data indicada (último dia útil até o dia 20; se o dia 20 cair no fim de semana, o prazo final
+        passa para o dia útil seguinte). O valor de cada mês é editável (ex.: guia paga com multa e juros). Se outra pessoa der o dinheiro,
         escolha quem em “Quem paga”: o DAS sai dos seus gastos e do seu saldo, mas o app lembra de pedir e de pagar.</p>
       ${html.cru(deTerceiros.length ? html`<p class="nota-das">${html.cru(icone('info', 'ic ic-p'))}
         ${deTerceiros.length === 1 ? '1 DAS pago' : `${deTerceiros.length} DAS pagos`} com dinheiro de outra pessoa
         (${formatarReais(deTerceiros.reduce((s, d) => s + d.valorCentavos, 0))}).</p>` : '')}
       <div class="tabela-rolagem"><table class="tabela tabela-das">
-        <thead><tr><th scope="col">Mês</th><th scope="col">Pagar até</th><th scope="col" class="dir">Valor</th><th scope="col">Quem paga</th><th scope="col"><span class="visualmente-oculto">Situação</span></th></tr></thead>
+        <thead><tr><th scope="col">Competência</th><th scope="col">Pagar até</th><th scope="col" class="dir">Valor</th><th scope="col">Quem paga</th><th scope="col"><span class="visualmente-oculto">Situação</span></th></tr></thead>
         <tbody>${html.cru(linhas)}</tbody>
       </table></div>
       <p class="subtitulo" style="margin-top:8px">A guia oficial sai no app MEI ou no Portal do Empreendedor (PGMEI); confira lá o valor.</p>
@@ -284,6 +280,7 @@ function lerDinheiro(el, ctx) {
 }
 
 export const acoes = {
+  ...acoesFluxo,
   simBase(el, ev, ctx) {
     baseSimulada = el.value;
     ctx.atualizar(() => {}, { renderizar: true });

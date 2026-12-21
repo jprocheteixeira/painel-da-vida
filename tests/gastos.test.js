@@ -13,11 +13,11 @@ function cenario() {
   e.caixa.saldoEm = HOJE;
   e.contas[0].saldoCentavos = 300000;
   e.lancamentos = [
-    { id: 'l1', data: '2026-10-05', valorCentavos: 12000, categoriaId: 'mercado', nota: 'Feira' },
-    { id: 'l2', data: '2026-10-14', valorCentavos: 4550, categoriaId: 'lazer', nota: '' },
-    { id: 'l3', data: '2026-09-20', valorCentavos: 9000, categoriaId: 'mercado', nota: '' },
+    { id: 'l1', data: '2026-10-05', valorCentavos: 12000, categoriaId: 'alimentacao', nota: 'Feira' },
+    { id: 'l2', data: '2026-10-14', valorCentavos: 4550, categoriaId: 'viagem', nota: '' },
+    { id: 'l3', data: '2026-09-20', valorCentavos: 9000, categoriaId: 'alimentacao', nota: '' },
   ];
-  e.recorrencias = [{ id: 'r1', descricao: 'Aluguel', valorCentavos: 70000, dia: 10, inicio: '2026-09-01', fim: null, categoriaId: 'contas' }];
+  e.recorrencias = [{ id: 'r1', descricao: 'Aluguel', valorCentavos: 70000, dia: 10, inicio: '2026-09-01', fim: null, categoriaId: 'familia' }];
   e.parcelamentos = [{ id: 'p1', descricao: 'Notebook', valorParcelaCentavos: 25000, parcelas: 3, primeiraData: '2026-10-31', categoriaId: 'estudos' }];
   return e;
 }
@@ -44,19 +44,19 @@ test('gastos do mês juntam lançamentos, fixos e parcelas', () => {
 
 test('resumo por categoria, mês anterior e orçamento', () => {
   const e = cenario();
-  e.categorias.find((c) => c.id === 'mercado').orcamentoCentavos = 10000;
+  e.categorias.find((c) => c.id === 'alimentacao').orcamentoCentavos = 10000;
   const r = resumoDoMes(e, '2026-10');
   assert.equal(r.total, 111550);
   assert.equal(r.totalAnterior, 79000); // set: aluguel + mercado
   assert.equal(r.variacao, 32550);
-  const mercado = r.categorias.find((c) => c.id === 'mercado');
+  const mercado = r.categorias.find((c) => c.id === 'alimentacao');
   assert.deepEqual([mercado.total, mercado.anterior, mercado.acimaDoOrcamento], [12000, 9000, true]);
-  assert.equal(r.categorias[0].id, 'contas'); // maior gasto primeiro
+  assert.equal(r.categorias[0].id, 'familia'); // maior gasto primeiro
 });
 
 test('gasto de categoria apagada conta em Outros', () => {
   const e = cenario();
-  e.categorias = e.categorias.filter((c) => c.id !== 'lazer');
+  e.categorias = e.categorias.filter((c) => c.id !== 'viagem');
   const r = resumoDoMes(e, '2026-10');
   assert.equal(r.categorias.find((c) => c.id === 'outros').total, 4550);
 });
@@ -81,9 +81,9 @@ test('caixa desconta gastos lançados, parcelas e o restante da estimativa mensa
 test('migração da v2 cria categorias e põe categoria nos fixos', () => {
   const d = migrar({ versao: 2, recorrencias: [{ id: 'r', descricao: 'Net', valorCentavos: 9990, dia: 5, categoria: null }] });
   assert.equal(d.versao, VERSAO_ATUAL);
-  assert.equal(d.categorias.length, 11);
+  assert.equal(d.categorias.length, 8); // categorias da v7 (Carro, Viagem, Combustível…)
   assert.deepEqual(d.dasPagos, {});
-  assert.equal(d.recorrencias[0].categoriaId, 'contas');
+  assert.equal(d.recorrencias[0].categoriaId, 'familia'); // 'contas' (v2) → 'familia' (v7)
   assert.deepEqual(d.lancamentos, []);
   assert.ok(d.estimativas.some((x) => x.nome === 'Gasolina' && x.valorCentavos === null));
 });
