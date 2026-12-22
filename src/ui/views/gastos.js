@@ -15,6 +15,7 @@ import { fimDoDiario } from '../../dominio/caixa.js';
 import { intervaloMeses } from '../../utils/datas.js';
 import { html, icone } from '../util.js';
 import { faixaExemplo } from './pj.js';
+import { emojiCategoria } from '../icones.js';
 
 function mesSelecionado(ctx) {
   const pedido = ctx.rota.params[0];
@@ -38,115 +39,76 @@ export function render(ctx) {
   const ativos = estado.parcelamentos.filter((p) => parcelasPagas(p, hoje) < p.parcelas);
   const tomVariacao = r.totalAnterior === 0 ? '' : r.variacao > 0 ? 'valor-ruim' : r.variacao < 0 ? 'valor-bom' : '';
 
+  const nomeDoMes = nomeMes(mes).split(' de ')[0];
   return html`
-    <div class="cabecalho-pagina">
-      <div class="navegador-mes">
-        <a class="btn btn-icone" href="#/gastos/${somarMeses(mes, -1)}" aria-label="Mês anterior">${html.cru(icone('esquerda'))}</a>
-        <h1>Gastos · ${nomeMes(mes)}</h1>
-        <a class="btn btn-icone" href="#/gastos/${somarMeses(mes, 1)}" aria-label="Próximo mês">${html.cru(icone('direita'))}</a>
-      </div>
-      ${html.cru(mes !== mesDe(hoje) ? '<a class="btn btn-pequeno" href="#/gastos">Mês atual</a>' : '')}
+    <div class="mes-cabecalho">
+      <a class="btn btn-icone btn-fantasma" href="#/gastos/${somarMeses(mes, -1)}" aria-label="Mês anterior">‹</a>
+      <h1>Gastos <span>${nomeMes(mes, true)}</span></h1>
+      <a class="btn btn-icone btn-fantasma" href="#/gastos/${somarMeses(mes, 1)}" aria-label="Próximo mês">›</a>
     </div>
     ${html.cru(estado.meta.exemplo ? faixaExemplo() : '')}
-
-    ${html.cru(cartaoLancar(estado, hoje, mes))}
-
-    <section class="bento" aria-label="Resumo dos gastos">
-      <article class="kpi kpi-destaque">
-        <p class="kpi-rotulo">Gasto em ${nomeMes(mes).split(' de ')[0]}</p>
-        <p class="kpi-valor">${formatarReais(r.total)}</p>
-        <p class="kpi-detalhe">${html.cru(r.totalAnterior ? html`<span class="${tomVariacao}">${formatarReais(r.variacao, { sinal: true })}</span> em relação a ${nomeMes(somarMeses(mes, -1)).split(' de ')[0]}` : 'sem gastos no mês anterior')}</p>
-      </article>
-      <article class="kpi">
-        <p class="kpi-rotulo">Maior categoria</p>
-        <p class="kpi-valor">${maior ? maior.nome : '—'}</p>
-        <p class="kpi-detalhe">${maior ? `${formatarReais(maior.total)} · ${Math.round(maior.fracao * 100)}% do mês` : 'nenhum gasto ainda'}</p>
-      </article>
-      <article class="kpi ${orcado ? (gastoOrcado > orcado ? 'kpi-ruim' : 'kpi-bom') : ''}">
-        <p class="kpi-rotulo">Orçamento</p>
-        <p class="kpi-valor">${orcado ? formatarReais(orcado - gastoOrcado) : '—'}</p>
-        <p class="kpi-detalhe">${orcado ? (gastoOrcado > orcado ? 'acima do orçado' : `sobram de ${formatarReais(orcado)}`) : 'defina em “Categorias”'}</p>
-      </article>
-      <article class="kpi">
-        <p class="kpi-rotulo">Parcelados ativos</p>
-        <p class="kpi-valor">${ativos.length}</p>
-        <p class="kpi-detalhe">${ativos.length ? `${formatarReais(ativos.reduce((s, p) => s + p.valorParcelaCentavos, 0))} por mês` : 'nenhum'}</p>
-      </article>
+    <section class="inicio-frase gastos-topo" aria-label="Total do mês">
+      <p class="inicio-saldo"><span>Gasto em ${nomeDoMes}</span> <b>${formatarReais(r.total)}</b></p>
+      <p class="gastos-comparacao">${html.cru(r.totalAnterior ? html`<span class="${tomVariacao}">${formatarReais(r.variacao, { sinal: true })}</span> em relação a ${nomeMes(somarMeses(mes, -1)).split(' de ')[0]}${maior ? html` · maior: ${maior.nome} (${Math.round(maior.fracao * 100)}%)` : ''}` : maior ? html`Maior: ${maior.nome} (${Math.round(maior.fracao * 100)}%)` : 'Nenhum gasto ainda. Use o botão + para lançar.')}</p>
+      ${html.cru(orcado ? html`<p class="gastos-comparacao ${gastoOrcado > orcado ? 'valor-ruim' : ''}">${gastoOrcado > orcado ? `Passou ${formatarReais(gastoOrcado - orcado)} do orçamento` : `Sobram ${formatarReais(orcado - gastoOrcado)} do orçamento`}</p>` : '')}
     </section>
+    ${html.cru(categoriasSimples(r))}
+    ${html.cru(listaDoMes(estado, r, hoje, nomeDoMes))}
+    <details class="ver-detalhes" id="det-gastos">
+      <summary>Ver detalhes <small>tabela, período, estimativa, fixos, parcelados, categorias${ativos.length ? ` · ${ativos.length} parcelado(s)` : ''}</small></summary>
+      <div class="ver-detalhes-corpo grade">
+        ${html.cru(cartaoLancamentos(estado, r, mes, hoje))}
+        ${html.cru(cartaoCategorias(r))}
+        ${html.cru(cartaoPeriodo(estado, hoje, mes))}
+        ${html.cru(cartaoEstimativa(estado, r))}
+        ${html.cru(cartaoFixos(estado))}
+        ${html.cru(cartaoParcelados(estado, hoje))}
+        ${html.cru(cartaoEditarCategorias(estado))}
+      </div>
+    </details>`;
+}
 
-    <div class="grade grade-2">
-      ${html.cru(cartaoLancamentos(estado, r, mes, hoje))}
-      ${html.cru(cartaoCategorias(r))}
-      ${html.cru(cartaoPeriodo(estado, hoje, mes))}
-      ${html.cru(cartaoEstimativa(estado, r))}
-      ${html.cru(cartaoFixos(estado))}
-      ${html.cru(cartaoParcelados(estado, hoje))}
-      ${html.cru(cartaoEditarCategorias(estado))}
-    </div>`;
+/** Barras simples por categoria (com emoji); a versão com mês anterior e orçamento fica nos detalhes. */
+function categoriasSimples(r) {
+  const comGasto = r.categorias.filter((c) => c.total > 0);
+  if (!comGasto.length) return '';
+  const max = Math.max(...comGasto.map((c) => c.total));
+  return html`<section class="cartao lista-mov" aria-labelledby="t-cat-s">
+    <h2 id="t-cat-s">Por categoria</h2>
+    <ul>${html.cru(comGasto.map((c) => html`<li class="mov">
+      <span class="mov-ic" aria-hidden="true">${emojiCategoria(c.id)}</span>
+      <span class="mov-meio"><b>${c.nome}</b>
+        <span class="barra-simples ${c.acimaDoOrcamento ? 'acima' : ''}"><i style="width:${((c.total / max) * 100).toFixed(1)}%"></i></span></span>
+      <span class="mov-valor">${formatarReais(c.total)}<small class="mov-pct">${Math.round(c.fracao * 100)}%</small></span>
+    </li>`))}</ul>
+  </section>`;
+}
+
+/** Os gastos do mês como lista de extrato (toque para editar). */
+function listaDoMes(estado, r, hoje, nomeDoMes) {
+  const itens = [...r.itens].sort((a, b) => b.data.localeCompare(a.data) || a.id.localeCompare(b.id));
+  if (!itens.length) return '';
+  const linhas = itens.map((i) => {
+    const c = colunasPagamento(estado, i, hoje);
+    const manual = i.origem === 'manual';
+    const extra = [formatarData(i.data).slice(0, 5), nomeCategoria(estado, i.categoriaId), c.forma !== '—' ? c.forma : '', c.parcelas !== 'à vista' ? c.parcelas : '']
+      .filter(Boolean).join(' · ');
+    const pend = c.status === 'pendente' ? ' <span class="etiqueta-pendente">a confirmar</span>' : c.status === 'atrasado' ? ' <span class="etiqueta etiqueta-atrasado">não pago</span>' : '';
+    return html`<li class="mov" ${html.cru(manual ? `data-acao="editarLancamento" data-id="${i.refId}" role="button" tabindex="0"` : '')}>
+      <span class="mov-ic" aria-hidden="true">${emojiCategoria(i.categoriaId)}</span>
+      <span class="mov-meio"><b>${i.descricao || nomeCategoria(estado, i.categoriaId)}${html.cru(pend)}</b><small>${extra}</small></span>
+      <span class="mov-valor">${formatarReais(i.valorCentavos)}</span>
+    </li>`;
+  });
+  return html`<section class="cartao lista-mov" aria-labelledby="t-lista-g">
+    <h2 id="t-lista-g">Lançamentos de ${nomeDoMes} <span class="subtitulo">${itens.length} · toque para editar</span></h2>
+    <ul>${html.cru(linhas)}</ul>
+  </section>`;
 }
 
 function opcoesCategoria(estado, selecionada) {
   return estado.categorias.map((c) =>
     `<option value="${c.id}" ${c.id === selecionada ? 'selected' : ''}>${c.nome.replace(/</g, '&lt;')}</option>`).join('');
-}
-
-// ---------- lançamento rápido (e edição) ----------
-
-let ultimaCategoria = 'alimentacao';
-let ultimaForma = 'pix';
-let editandoId = null; // id do lançamento em edição no formulário
-
-function opcoesForma(estado, atual) {
-  const base = Object.entries(FORMAS).filter(([id]) => id !== 'pessoa')
-    .map(([id, nome]) => `<option value="${id}" ${id === atual ? 'selected' : ''}>${nome}</option>`);
-  const pessoas = estado.pessoas.map((p) => {
-    const v = `pessoa:${p.id}`;
-    return `<option value="${v}" ${v === atual ? 'selected' : ''}>Cartão: ${p.nome.replace(/</g, '&lt;')} (usa o crédito com ela)</option>`;
-  });
-  return [...base, ...pessoas].join('');
-}
-
-const valorForma = (l) => (l.forma === 'pessoa' ? `pessoa:${l.pessoaId}` : l.forma || 'pix');
-
-function cartaoLancar(estado, hoje, mes) {
-  const editando = editandoId ? estado.lancamentos.find((l) => l.id === editandoId) : null;
-  if (editandoId && !editando) editandoId = null;
-  const data = editando?.data || (mes === mesDe(hoje) ? hoje : `${mes}-01`);
-  const catPadrao = estado.categorias.some((c) => c.id === ultimaCategoria) ? ultimaCategoria : estado.categorias[0]?.id;
-  const cat = editando?.categoriaId || catPadrao;
-  const forma = editando ? valorForma(editando) : ultimaForma;
-  const chips = estado.categorias.map((c) => html`<label class="chip-check">
-    <input type="radio" name="categoria" value="${c.id}" ${html.cru(c.id === cat ? 'checked' : '')}>
-    <span>${c.nome}</span></label>`);
-  return html`
-    <section class="cartao cartao-lancar ${editando ? 'cartao-editando' : ''}" aria-labelledby="t-lancar" id="cartao-lancar">
-      <h2 id="t-lancar">${html.cru(editando ? 'Editar lançamento' : 'Lançar gasto <span class="subtitulo">atalho: tecla <kbd>N</kbd></span>')}</h2>
-      <form data-ao-enviar="lancar" class="form-lancar" autocomplete="off">
-        <div class="lancar-linha lancar-linha-2">
-          <label class="campo campo-nota"><span>Descrição</span><input type="text" name="nota" value="${editando?.nota || ''}" placeholder="Ex.: pneus, mercado do mês"></label>
-          <label class="campo campo-valor"><span>Valor total (R$)</span>
-            <input type="text" id="gasto-valor" name="valor" inputmode="decimal" placeholder="0,00" required value="${editando ? centavosParaCampo(editando.valorCentavos) : ''}"></label>
-          <label class="campo"><span>Data</span><input type="date" name="data" value="${data}" required></label>
-          <label class="campo"><span>Forma de pagamento</span><select name="forma">${html.cru(opcoesForma(estado, forma))}</select></label>
-          <label class="campo"><span>Parcelas</span><input type="number" name="parcelas" min="1" max="48" value="${editando?.parcelas || 1}">
-            <small>Cartão: nº de vezes</small></label>
-          <label class="campo"><span>1ª fatura (opcional)</span><input type="month" name="primeiraFatura" value="${editando?.primeiraFatura || ''}">
-            <small>Em branco: pelo fechamento</small></label>
-          <label class="campo"><span>Situação</span><select name="status">
-            <option value="" ${html.cru(!editando?.status ? 'selected' : '')}>Pela data (pago quando o dinheiro sair)</option>
-            <option value="pago" ${html.cru(editando?.status === 'pago' ? 'selected' : '')}>Já pago</option>
-            <option value="pendente" ${html.cru(editando?.status === 'pendente' ? 'selected' : '')}>A confirmar (pode não acontecer)</option>
-          </select></label>
-        </div>
-        <fieldset class="chips-categoria"><legend class="visualmente-oculto">Categoria</legend>${html.cru(chips)}</fieldset>
-        <div class="linha-acoes">
-          <button class="btn btn-primario" type="submit">${html.cru(icone(editando ? 'check' : 'mais'))} ${editando ? 'Salvar alteração' : 'Lançar'}</button>
-          ${html.cru(editando ? '<button class="btn" type="button" data-acao="cancelarEdicao">Cancelar</button>' : '')}
-        </div>
-        <small class="subtitulo">Data no futuro = previsto (entra na projeção do caixa). Cartão de crédito: as parcelas saem no
-          vencimento de cada fatura. Cartão de outra pessoa: não sai do seu caixa, consome o saldo com ela (Caixa → Saldo com a família).</small>
-      </form>
-    </section>`;
 }
 
 // ---------- estimativa mensal ----------
@@ -421,51 +383,12 @@ function valorValido(texto, ctx) {
 }
 
 export const acoes = {
-  lancar(form, ev, ctx) {
-    const f = form.elements;
-    const valor = valorValido(f.valor.value, ctx);
-    if (valor == null) { f.valor.focus(); return; }
-    if (!ehDataISO(f.data.value)) { ctx.avisar('Data inválida.', true); return; }
-    const categoriaId = form.querySelector('input[name="categoria"]:checked')?.value || CATEGORIA_RESERVA;
-    const [forma, pessoaId = null] = f.forma.value.split(':');
-    const parcelas = ehParcelavel(forma) ? Math.min(48, Math.max(1, Math.trunc(Number(f.parcelas.value)) || 1)) : 1;
-    const primeiraFatura = ehParcelavel(forma) && ehMesISO(f.primeiraFatura.value) ? f.primeiraFatura.value : null;
-    ultimaCategoria = categoriaId;
-    ultimaForma = f.forma.value;
-    const status = ['pago', 'pendente'].includes(f.status.value) ? f.status.value : null;
-    const dados = { data: f.data.value, valorCentavos: valor, categoriaId, nota: f.nota.value.trim(), forma, parcelas, primeiraFatura, pessoaId, status };
-    const id = editandoId;
-    editandoId = null;
-    const fatura = forma === 'cartao' ? ` · 1ª parcela na fatura de ${nomeMes(primeiraFatura || faturaDaCompra(dados.data, ctx.estado.cartao), true)}` : '';
-    ctx.atualizar((e) => {
-      const i = id ? e.lancamentos.findIndex((x) => x.id === id) : -1;
-      if (i >= 0) e.lancamentos[i] = { ...e.lancamentos[i], ...dados };
-      else e.lancamentos.push({ id: novoId('g'), ...dados });
-    }, { aviso: `${id ? 'Alterado' : 'Lançado'}: ${formatarReais(valor)} em ${nomeCategoria(ctx.estado, categoriaId)}${parcelas > 1 ? ` (${parcelas}×)` : ''}${fatura}.` });
-    if (!id) document.getElementById('gasto-valor')?.focus();
-  },
-
-  editarLancamento(el, ev, ctx) {
-    const l = ctx.estado.lancamentos.find((x) => x.id === el.dataset.id);
-    if (!l) return;
-    editandoId = l.id;
-    if (mesDe(l.data) !== mesSelecionado(ctx)) { ctx.ir(`#/gastos/${mesDe(l.data)}`); } else ctx.atualizar(() => {}, {});
-    setTimeout(() => {
-      document.getElementById('cartao-lancar')?.scrollIntoView({ block: 'start' });
-      document.getElementById('gasto-valor')?.focus({ preventScroll: true });
-    }, 0);
-  },
-
-  cancelarEdicao(el, ev, ctx) {
-    editandoId = null;
-    ctx.atualizar(() => {}, {});
-  },
+  editarLancamento: (el, ev, ctx) => ctx.abrirLancamento(el.dataset.id),
 
   apagarLancamento(el, ev, ctx) {
     const id = el.dataset.id;
     const l = ctx.estado.lancamentos.find((x) => x.id === id);
     if (!l || !confirm(`Apagar o gasto de ${formatarReais(l.valorCentavos)} (${formatarData(l.data)})?`)) return;
-    if (editandoId === id) editandoId = null;
     ctx.atualizar((e) => { e.lancamentos = e.lancamentos.filter((x) => x.id !== id); }, { aviso: 'Gasto apagado.' });
   },
 

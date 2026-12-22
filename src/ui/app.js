@@ -9,12 +9,15 @@ import { hojeISO } from '../utils/datas.js';
 import { baixarArquivo, html, copiarTexto } from './util.js';
 import { PERGUNTAS, responder, resumoParaClaude } from '../dominio/assistente.js';
 import * as painel from './views/painel.js';
+import * as inicio from './views/inicio.js';
+import * as mes from './views/mes.js';
+import { abrirLancamento } from './lancar.js';
 import * as pj from './views/pj.js';
 import * as caixa from './views/caixa.js';
 import * as gastos from './views/gastos.js';
 import * as ajustes from './views/ajustes.js';
 
-const VIEWS = { painel, pj, caixa, gastos, ajustes };
+const VIEWS = { inicio, mes, painel, pj, caixa, gastos, ajustes };
 const main = document.getElementById('conteudo');
 const toast = document.getElementById('aviso');
 
@@ -23,7 +26,7 @@ let estado = inicial.estado;
 
 function lerRota() {
   const [nome = '', ...params] = location.hash.replace(/^#\/?/, '').split('/');
-  return { nome: VIEWS[nome] ? nome : 'painel', params };
+  return { nome: VIEWS[nome] ? nome : 'inicio', params };
 }
 
 const ctx = {
@@ -92,6 +95,7 @@ export function importarTexto(texto) {
   return true;
 }
 ctx.importarArquivo = importarArquivo;
+ctx.abrirLancamento = (id) => abrirLancamento(ctx, id);
 ctx.importarTexto = importarTexto;
 
 ctx.carregarExemplo = () => {
@@ -140,10 +144,13 @@ function render() {
   const view = VIEWS[ctx.rota.nome];
   const foco = document.activeElement?.id;
   const rolagem = window.scrollY;
+  const abertos = [...main.querySelectorAll('details[id][open]')].map((d) => d.id);
   main.innerHTML = mascarar(faixaImportacao() + view.render(ctx));
+  for (const id of abertos) document.getElementById(id)?.setAttribute('open', '');
   document.title = `${view.titulo(ctx)} · Painel da Vida`;
-  for (const a of document.querySelectorAll('.abas a')) {
-    if (a.dataset.rota === ctx.rota.nome) a.setAttribute('aria-current', 'page');
+  const aba = { caixa: 'inicio', painel: 'inicio' }[ctx.rota.nome] || ctx.rota.nome;
+  for (const a of document.querySelectorAll('a[data-rota]')) {
+    if (a.dataset.rota === aba) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
   view.aoMontar?.(main, ctx);
@@ -215,6 +222,7 @@ document.addEventListener('click', (ev) => {
     return;
   }
   if (nome === 'exportar') { exportar(); return; }
+  if (nome === 'novoLancamento') { abrirLancamento(ctx); return; }
   if (nome === 'olho') {
     oculto = !oculto;
     salvarOcultar(oculto);
@@ -228,6 +236,7 @@ document.addEventListener('click', (ev) => {
     const prox = TEMAS[(TEMAS.indexOf(atual) + 1) % TEMAS.length];
     salvarTema(prox);
     aplicarTema(prox);
+    render();
     avisar(`Tema ${NOME_TEMA[prox]}`);
     return;
   }
@@ -307,6 +316,7 @@ function confirmarImportacaoPendente() {
 }
 
 window.addEventListener('hashchange', () => {
+  document.getElementById('lancar')?.close();
   if (importarDoLink()) return;
   const antes = ctx.rota.nome;
   render();
@@ -358,19 +368,18 @@ document.addEventListener('scroll', () => dica.classList.remove('visivel'), { pa
 document.addEventListener('keydown', (ev) => {
   if (ev.key.toLowerCase() !== 'n' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   if (ev.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+  if (document.querySelector('dialog[open]')) return;
   ev.preventDefault();
-  if (ctx.rota.nome !== 'gastos') location.hash = '#/gastos';
-  setTimeout(() => {
-    const campo = document.getElementById('gasto-valor');
-    campo?.scrollIntoView({ block: 'center' });
-    campo?.focus();
-  }, 0);
+  abrirLancamento(ctx);
 });
 
 // os gráficos mudam de largura lógica no celular: redesenha ao cruzar o limite
 let telaEstreita = window.innerWidth < 600;
+let esperaRedesenho;
 window.addEventListener('resize', () => {
-  if ((window.innerWidth < 600) !== telaEstreita) { telaEstreita = !telaEstreita; render(); }
+  if ((window.innerWidth < 600) !== telaEstreita) { telaEstreita = !telaEstreita; render(); return; }
+  // o gráfico do Início acompanha a largura da tela
+  if (ctx.rota.nome === 'inicio') { clearTimeout(esperaRedesenho); esperaRedesenho = setTimeout(render, 250); }
 });
 
 // pede ao navegador para não apagar os dados sozinho quando faltar espaço

@@ -31,9 +31,10 @@ porque este repositório é público. Ler esse arquivo no início da sessão, se
 ```
 index.html · css/estilo.css · package.json
 src/utils/      datas.js, dinheiro.js
-src/dominio/    feriados.js, calendario.js, contrato.js, oc.js, medicao.js, prazos.js, caixa.js, mei.js, gastos.js, cartao.js, pessoas.js, agenda.js, pendencias.js, assistente.js
+src/dominio/    feriados.js, calendario.js, contrato.js, oc.js, medicao.js, prazos.js, caixa.js, mei.js, gastos.js, cartao.js, pessoas.js, agenda.js, pendencias.js, assistente.js, resumo.js
 src/storage/    migracoes.js, repositorio.js, backup.js, exemplo.js (seed fictício)
-src/ui/         app.js (rotas, eventos, salvamento, dicas), util.js, graficos.js, views/{painel,pj,caixa,fluxo,gastos,ajustes}.js
+src/ui/         app.js (rotas, eventos, salvamento, dicas), util.js, graficos.js, icones.js, lancar.js (folha do +),
+                views/{inicio,mes,painel,pj,caixa,fluxo,gastos,ajustes}.js
 tests/          *.test.js (node --test) + index.html e navegador/ (rodar no navegador)
 privado/        (fora do Git) meu-perfil.json
 ```
@@ -134,6 +135,15 @@ privado/        (fora do Git) meu-perfil.json
   vale até o pagamento real. Caixa ganhou "Entradas × saídas por mês" e, no topo, o **próximo vencimento** (fatura ou
   DAS, o que vier primeiro; somados quando no mesmo dia). Atenção: depois do dia 20, NF não marcada como emitida = janela
   perdida (o recebimento vai para o mês seguinte) — marcar a NF em Trabalho PJ.
+
+- 2026-12-22: **Visual novo (pedido: "muito poluído", quer algo como os apps atuais).** Abas: Início, Mês, **+**, Gastos,
+  Trabalho; engrenagem → Ajustes (tema e backup ficaram lá); "?" no cabeçalho. **Início:** frase ("Você tem R$ X. Até o
+  dinheiro cair em DD/MM, o mais baixo que fica é R$ Y", vermelho abaixo da reserva), avisos dos próximos 7 dias, gráfico do
+  saldo em degraus, blocos (Recebe, Paga, Gastou no mês, Com a mãe, Trabalho) e os 5 próximos movimentos. **Mês:**
+  calendário (toque no dia) ou lista tipo extrato, com saldo do dia (`resumo.js`). **+** abre uma folha de lançamento
+  (valor, categoria com emoji, hoje/ontem, forma, parcelas, a confirmar); tocar num gasto edita na mesma folha; atalho N.
+  Gastos e Trabalho mostram só o essencial; o resto fica em **"Ver detalhes"**. Caixa e Prazos (painel antigo) continuam,
+  acessados pelos links do Início.
 
 ## Premissas a confirmar com o usuário/contador
 
