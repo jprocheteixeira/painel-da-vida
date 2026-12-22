@@ -737,3 +737,8 @@ kbd { font-family: var(--mono); font-size: 0.78rem; padding: 1px 6px; border: 1p
 .etiqueta-atrasado { color: var(--perigo); }
 .etiqueta-pendente { background: transparent; border: 1.5px dashed var(--texto-3); color: var(--texto-2); }
 @media (min-width: 720px) { .lancar-linha.lancar-linha-2 { grid-template-columns: 2fr 1.2fr 1fr 1.4fr 0.7fr 1fr 1.4fr; } }
+
+/* pergunta de importação vinda de link (no lugar do confirm, que alguns celulares escondem) */
+.faixa-importar { margin-bottom: 14px; }
+.faixa-importar small { display: block; margin-top: 6px; opacity: .8; }
+.faixa-importar .linha-acoes { margin-top: 10px; }

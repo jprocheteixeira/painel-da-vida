@@ -68,6 +68,8 @@ function exportar() {
   ctx.atualizar((e) => { e.meta.ultimoBackup = ctx.hoje; }, { aviso: 'Backup baixado.' });
 }
 
+let importacaoPendente = null;
+
 export async function importarArquivo(arquivo) {
   try {
     importarTexto(await arquivo.text());
@@ -76,23 +78,18 @@ export async function importarArquivo(arquivo) {
   }
 }
 
-/** Importa um backup ou um pacote "mesclar" a partir do texto (arquivo ou colado). Devolve true se importou. */
+/** Importa um backup ou um pacote "mesclar" a partir do texto (arquivo, colado ou link): mostra a pergunta na tela. */
 export function importarTexto(texto) {
   try {
     const lido = lerArquivo(texto);
-    if (lido.tipo === 'mesclar') {
-      const desc = lido.pacote.descricao ? `\n\n${lido.pacote.descricao}` : '';
-      if (!confirm(`Este arquivo ACRESCENTA lançamentos e ajustes aos seus dados (não apaga contrato, OC nem dias marcados).${desc}\n\nContinuar?`)) return;
-      ctx.substituirEstado(mesclarPacote(estado, lido.pacote), 'Lançamentos importados.');
-      return true;
-    }
-    if (!confirm('Importar este backup substitui todos os dados deste aparelho. Continuar?')) return false;
-    ctx.substituirEstado(lido.estado, 'Backup importado.');
-    return true;
+    importacaoPendente = { texto, tipo: lido.tipo, descricao: lido.tipo === 'mesclar' ? lido.pacote.descricao || '' : '' };
   } catch (erro) {
     avisar(erro.message, true);
     return false;
   }
+  render();
+  window.scrollTo(0, 0);
+  return true;
 }
 ctx.importarArquivo = importarArquivo;
 ctx.importarTexto = importarTexto;
@@ -143,7 +140,7 @@ function render() {
   const view = VIEWS[ctx.rota.nome];
   const foco = document.activeElement?.id;
   const rolagem = window.scrollY;
-  main.innerHTML = mascarar(view.render(ctx));
+  main.innerHTML = mascarar(faixaImportacao() + view.render(ctx));
   document.title = `${view.titulo(ctx)} · Painel da Vida`;
   for (const a of document.querySelectorAll('.abas a')) {
     if (a.dataset.rota === ctx.rota.nome) a.setAttribute('aria-current', 'page');
@@ -234,6 +231,8 @@ document.addEventListener('click', (ev) => {
     avisar(`Tema ${NOME_TEMA[prox]}`);
     return;
   }
+  if (nome === 'importarPendente') { confirmarImportacaoPendente(); return; }
+  if (nome === 'cancelarPendente') { importacaoPendente = null; render(); avisar('Importação cancelada.'); return; }
   const fn = acaoDe(el, 'acao');
   if (fn) { ev.preventDefault(); fn(el, ev, ctx); }
 });
@@ -272,12 +271,39 @@ function textoDoLinkDeImportacao() {
     return null;
   }
 }
+// Pergunta na própria tela (faixa com botões), não com confirm(): navegadores de dentro de apps
+// (WhatsApp, Claude) e alguns celulares escondem o confirm() e a importação não acontecia.
 function importarDoLink() {
   const texto = textoDoLinkDeImportacao();
   if (texto == null) return false;
-  render();
-  setTimeout(() => importarTexto(texto), 50);
+  if (!importarTexto(texto)) render();
   return true;
+}
+function faixaImportacao() {
+  if (!importacaoPendente) return '';
+  const { tipo, descricao } = importacaoPendente;
+  return html`<div class="faixa faixa-info faixa-importar" role="alert">
+    <div><strong>${tipo === 'mesclar' ? 'Importar estes lançamentos?' : 'Importar este backup?'}</strong>
+      ${tipo === 'mesclar'
+        ? 'Acrescenta lançamentos e ajustes aos seus dados (não apaga contrato, OC nem dias marcados).'
+        : 'Atenção: substitui TODOS os dados deste aparelho.'}
+      ${descricao ? html.cru(html`<small>${descricao}</small>`) : ''}
+      <div class="linha-acoes"><button type="button" class="btn btn-primario" data-acao="importarPendente">Importar</button>
+        <button type="button" class="btn" data-acao="cancelarPendente">Cancelar</button></div></div>
+  </div>`;
+}
+function confirmarImportacaoPendente() {
+  const p = importacaoPendente;
+  importacaoPendente = null;
+  if (!p) return;
+  try {
+    const lido = lerArquivo(p.texto);
+    if (lido.tipo === 'mesclar') ctx.substituirEstado(mesclarPacote(estado, lido.pacote), 'Lançamentos importados.');
+    else ctx.substituirEstado(lido.estado, 'Backup importado.');
+  } catch (erro) {
+    avisar(erro.message, true);
+    render();
+  }
 }
 
 window.addEventListener('hashchange', () => {
