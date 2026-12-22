@@ -29,6 +29,11 @@
 
 ## Registro
 
+### 22/12/2026 — sessão na nuvem
+- Celular com dados reais (backup curto colado em Ajustes): funcionou.
+- Visual novo (ver CLAUDE.md, decisão de 22/12): Início, Mês, folha do +, Gastos/Trabalho com "Ver detalhes".
+- Próximo (mais para frente): gastos entrando sozinhos (notificação do banco → planilha → importar).
+
 ### 21/12/2026 — sessão na nuvem
 - PR #8 aberto (fluxo de caixa pessoal). No mesmo PR: situação do lançamento (pago/previsto/a confirmar, schema v8),
   opção de tirar os "a confirmar" do saldo, sua previsão de recebimento por item, gráfico entradas × saídas por mês,

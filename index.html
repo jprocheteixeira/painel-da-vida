@@ -30,38 +30,34 @@
     <span>Painel da Vida</span>
   </a>
   <div class="topo-acoes">
-    <button type="button" class="btn btn-fantasma" data-acao="exportar" title="Baixar backup em JSON">
-      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
-      <span>Backup</span>
-    </button>
     <button type="button" class="btn btn-icone btn-fantasma" data-acao="olho" id="botao-olho" aria-pressed="false" aria-label="Esconder valores" title="Esconder valores">
       <svg class="ic olho-aberto" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
       <svg class="ic olho-fechado" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9.6 9.6 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3 3.6M6.4 7.6A16.6 16.6 0 0 0 2.5 12S6 18 12 18a9 9 0 0 0 4-.9M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
     </button>
-    <button type="button" class="btn btn-icone btn-fantasma" data-acao="tema" id="botao-tema" aria-label="Tema: automático">
-      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>
+    <button type="button" class="btn btn-icone btn-fantasma" data-acao="abrirAjuda" aria-haspopup="dialog" aria-label="Tirar uma dúvida" title="Tirar uma dúvida">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4M12 16.8v.01"/></svg>
     </button>
+    <a class="btn btn-icone btn-fantasma" href="#/ajustes" data-rota="ajustes" aria-label="Ajustes" title="Ajustes">
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </a>
   </div>
 </header>
 
 <nav class="abas" aria-label="Seções">
-  <a href="#/" data-rota="painel">Painel</a>
-  <a href="#/pj" data-rota="pj">Trabalho PJ</a>
-  <a href="#/caixa" data-rota="caixa">Caixa</a>
-  <a href="#/gastos" data-rota="gastos">Gastos</a>
-  <a href="#/ajustes" data-rota="ajustes">Ajustes</a>
+  <a href="#/" data-rota="inicio"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H14.5v-5.5h-5V20H4z"/></svg><span>Início</span></a>
+  <a href="#/mes" data-rota="mes"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Mês</span></a>
+  <button type="button" class="abas-mais" data-acao="novoLancamento" aria-label="Lançar gasto" title="Lançar gasto (tecla N)"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <a href="#/gastos" data-rota="gastos"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5H12z"/><path d="M15 3.8A8.5 8.5 0 0 1 20.2 9H15z"/></svg><span>Gastos</span></a>
+  <a href="#/pj" data-rota="pj"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="12.5" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3.5 12.5h17"/></svg><span>Trabalho</span></a>
 </nav>
 
 <main id="conteudo" tabindex="-1">
   <p class="carregando">Carregando…</p>
 </main>
 
-<footer class="rodape">
-  Seus dados ficam só neste navegador. Para usar em outro aparelho, faça o backup e importe lá.
-</footer>
 
-<button type="button" class="fab-ajuda" data-acao="abrirAjuda" aria-haspopup="dialog" aria-label="Tirar uma dúvida" title="Tirar uma dúvida">?</button>
 <dialog id="ajuda" class="ajuda" aria-labelledby="ajuda-titulo"></dialog>
+<dialog id="lancar" class="folha" aria-labelledby="lancar-titulo"></dialog>
 
 <div id="aviso" class="toast" role="status" aria-live="polite"></div>
 

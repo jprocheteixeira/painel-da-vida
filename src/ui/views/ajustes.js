@@ -8,6 +8,7 @@ import { TIPOS_FERIADO } from '../../dominio/feriados.js';
 import { formatarCnpj } from '../../utils/documentos.js';
 import { html, icone } from '../util.js';
 import { faixaExemplo } from './pj.js';
+import { lerTema } from '../../storage/repositorio.js';
 
 const DIAS = [[1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [0, 'Dom']];
 
@@ -21,17 +22,27 @@ export function render(ctx) {
     <div class="cabecalho-pagina"><div><h1>Ajustes</h1>
       <p class="subtitulo">Tudo é salvo automaticamente neste aparelho.</p></div></div>
     ${html.cru(estado.meta.exemplo ? faixaExemplo() : '')}
-    <div class="grade grade-2">
-      <div class="grade">
-        ${html.cru(cartaoContrato(estado))}
-        ${html.cru(cartaoOC(estado))}
-        ${html.cru(cartaoPerfil(estado))}
-      </div>
-      <div class="grade">
-        ${html.cru(cartaoDados(estado))}
-        ${html.cru(cartaoFeriados(estado))}
-      </div>
+    <div class="grade">
+      ${html.cru(cartaoAtalhos())}
+      ${html.cru(cartaoDados(estado))}
+      ${html.cru(cartaoContrato(estado))}
+      ${html.cru(cartaoOC(estado))}
+      ${html.cru(cartaoPerfil(estado))}
+      ${html.cru(cartaoFeriados(estado))}
     </div>`;
+}
+
+const NOME_TEMA = { auto: 'automático (igual ao celular)', claro: 'claro', escuro: 'escuro' };
+
+function cartaoAtalhos() {
+  return html`<section class="cartao" aria-labelledby="t-atalhos">
+    <h2 id="t-atalhos">Dinheiro e aparência</h2>
+    <nav class="inicio-mais ajustes-atalhos" aria-label="Atalhos">
+      <a href="#/caixa"><span>🏦</span> Saldo das contas, reserva e cartão <small>em Caixa → Contas e parâmetros</small></a>
+      <a href="#/painel"><span>🗓️</span> Prazos e pendências <small>lista completa e “Pôr na agenda”</small></a>
+    </nav>
+    <div class="linha-acoes"><button type="button" class="btn" data-acao="tema">Tema: ${NOME_TEMA[lerTema()] || 'automático'}</button></div>
+  </section>`;
 }
 
 function campoTexto(rotulo, id, valor, atributos = '', ajuda = '') {

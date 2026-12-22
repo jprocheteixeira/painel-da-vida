@@ -66,20 +66,14 @@ export function render(ctx) {
   const previstos = diasPrevistos(datas.periodo, estado.marcas, contrato, estado.feriados, hoje);
   const anterior = meses.filter((m) => m < mes).at(-1);
   const seguinte = meses.find((m) => m > mes);
-  const navegar = (alvo, rotulo, ic) => (alvo
-    ? html`<a class="btn btn-icone" href="#/pj/${alvo}" aria-label="${rotulo}">${html.cru(icone(ic))}</a>`
-    : html`<span class="btn btn-icone" aria-hidden="true" style="visibility:hidden">${html.cru(icone(ic))}</span>`);
 
   const cabecalho = html`
-    <div class="cabecalho-pagina">
-      <div class="navegador-mes">
-        ${html.cru(navegar(anterior, 'Item anterior', 'esquerda'))}
-        <h1><span>${datas.item ? `Item ${datas.item.n} · ` : ''}${nomeMes(mes)}</span></h1>
-        ${html.cru(navegar(seguinte, 'Próximo item', 'direita'))}
-      </div>
-      ${html.cru(mes !== mesDoItemAtual(contrato, hoje)
-        ? html`<a class="btn btn-pequeno" href="#/pj">Ir para o item atual</a>` : '')}
-    </div>`;
+    <div class="mes-cabecalho">
+      ${html.cru(anterior ? html`<a class="btn btn-icone btn-fantasma" href="#/pj/${anterior}" aria-label="Item anterior">‹</a>` : '<span class="btn btn-icone" aria-hidden="true" style="visibility:hidden">‹</span>')}
+      <h1>${datas.item ? `Item ${datas.item.n} ` : ''}<span>${nomeMes(mes, true)}</span></h1>
+      ${html.cru(seguinte ? html`<a class="btn btn-icone btn-fantasma" href="#/pj/${seguinte}" aria-label="Próximo item">›</a>` : '<span class="btn btn-icone" aria-hidden="true" style="visibility:hidden">›</span>')}
+    </div>
+    ${html.cru(mes !== mesDoItemAtual(contrato, hoje) ? html`<p class="pj-voltar"><a class="btn btn-pequeno" href="#/pj">Ir para o item atual</a></p>` : '')}`;
 
   if (!datas.item) {
     return html`${html.cru(cabecalho)}
@@ -90,23 +84,28 @@ export function render(ctx) {
       </div>`;
   }
 
+  const etapa = indiceEstado(medicao.estado);
+  const boletimAgora = etapa === 0;
+  const nfAgora = etapa >= 1 && etapa <= 3;
   return html`
     ${html.cru(cabecalho)}
     ${html.cru(avisoOC(contrato))}
     ${html.cru(faixaJanela(datas, medicao, hoje))}
     ${html.cru(estado.meta.exemplo ? faixaExemplo() : '')}
-
-    <div class="grade grade-pj">
-      <div class="col">
-        ${html.cru(cartaoBoletim(ctx, mes, medicao, resumo))}
-        ${html.cru(cartaoCalendario(ctx, mes, datas.periodo, previstos, resumo.dias.length))}
-      </div>
-      <div class="col">
-        ${html.cru(cartaoEtapas(ctx, mes, medicao, datas))}
+    <div class="grade">
+      ${html.cru(cartaoEtapas(ctx, mes, medicao, datas))}
+      ${html.cru(boletimAgora ? cartaoBoletim(ctx, mes, medicao, resumo) : '')}
+      ${html.cru(nfAgora ? cartaoNF(ctx, mes, medicao) : '')}
+    </div>
+    <details class="ver-detalhes" id="det-pj">
+      <summary>Ver detalhes <small>datas, ${boletimAgora ? '' : 'boletim, '}dias de atividade${nfAgora ? '' : ', nota fiscal'}</small></summary>
+      <div class="ver-detalhes-corpo grade">
         ${html.cru(cartaoDatas(contrato, datas, resumo, hoje, medicao))}
-        ${html.cru(cartaoNF(ctx, mes, medicao))}
+        ${html.cru(boletimAgora ? '' : cartaoBoletim(ctx, mes, medicao, resumo))}
+        ${html.cru(cartaoCalendario(ctx, mes, datas.periodo, previstos, resumo.dias.length))}
+        ${html.cru(nfAgora ? '' : cartaoNF(ctx, mes, medicao))}
       </div>
-    </div>`;
+    </details>`;
 }
 
 function avisoOC(contrato) {

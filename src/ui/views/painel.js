@@ -192,27 +192,27 @@ function linhaCompetencia(l, mesAtual) {
   </tr>`;
 }
 
-function saudacao() {
+export function saudacao() {
   const hora = Number(new Intl.DateTimeFormat('pt-BR', { hour: 'numeric', hour12: false, timeZone: 'America/Sao_Paulo' }).format(new Date()));
   if (hora < 12) return 'Bom dia';
   if (hora < 18) return 'Boa tarde';
   return 'Boa noite';
 }
 
-function emDias(n) {
+export function emDias(n) {
   if (n === 0) return 'hoje';
   if (n === 1) return 'amanhã';
   if (n < 0) return `há ${-n} dias`;
   return `em ${n} dias`;
 }
 
-function rotuloUrgencia(t, hoje) {
+export function rotuloUrgencia(t, hoje) {
   const n = diferencaDias(hoje, t.data);
   if (n < 0) return `Atrasado ${-n} ${-n === 1 ? 'dia' : 'dias'}`;
   return emDias(n).replace(/^./, (c) => c.toUpperCase());
 }
 
-function lembreteBackup(ctx) {
+export function lembreteBackup(ctx) {
   if (!precisaLembreteBackup(ctx.estado, ctx.hoje)) return '';
   const ultimo = ctx.estado.meta.ultimoBackup;
   return html`
@@ -226,7 +226,7 @@ function lembreteBackup(ctx) {
     </div>`;
 }
 
-function botaoPrazo(t) {
+export function botaoPrazo(t) {
   if (t.origem === 'aceite') {
     return html`<span class="celula-acoes"><button type="button" class="btn btn-pequeno" data-acao="copiarAceite">${html.cru(icone('copiar'))} Copiar texto</button>
       <button type="button" class="btn btn-pequeno" data-acao="aceiteEnviado">${html.cru(icone('check'))} Enviei</button></span>`;

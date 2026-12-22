@@ -88,7 +88,7 @@ export function fluxos(estado, hoje) {
     .map((o) => ({ data: o.data, valorCentavos: -o.valorCentavos, descricao: `${p.descricao} (${o.n}/${o.total})`, origem: 'parcela' })));
   const lancados = lancamentosNoSaldo(estado)
     .filter((l) => l.forma !== 'cartao' && l.forma !== 'pessoa')
-    .map((l) => ({ data: l.data, valorCentavos: -l.valorCentavos, descricao: l.nota || 'Gasto', origem: 'gasto', pendente: l.status === 'pendente' }));
+    .map((l) => ({ data: l.data, valorCentavos: -l.valorCentavos, descricao: l.nota || 'Gasto', origem: 'gasto', pendente: l.status === 'pendente', categoriaId: l.categoriaId, lancamentoId: l.id }));
   const variavel = gastoVariavelPrevisto(estado, hoje, deMes, ateMes);
   return [...recebimentos(estado, hoje), ...das, ...fixos, ...parcelas, ...lancados, ...fluxosCartao(estado),
     ...fluxosPessoas(estado), ...variavel]
